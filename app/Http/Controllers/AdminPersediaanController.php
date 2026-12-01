@@ -1837,52 +1837,171 @@ class AdminPersediaanController extends Controller
         return back()->with('error', 'Gagal mengunggah surat.');
     }
 
-    public function laporanPermintaanPersediaan()
+    /**
+     * Parse & normalisasi parameter rentang tanggal laporan (tanggal_mulai, tanggal_selesai, tanggal_input).
+     */
+    private function parseDateRangeFilter(Request $request): array
     {
-        // 1. Ambil SEMUA data permintaan beserta rincian items
-        $permintaan = PermintaanPersediaan::with(['user', 'persediaan', 'items.persediaan'])->latest()->get();
+        $parseDate = static function ($value): ?string {
+            if (blank($value)) {
+                return null;
+            }
+            try {
+                return \Carbon\Carbon::parse($value)->format('Y-m-d');
+            } catch (\Throwable $e) {
+                return null;
+            }
+        };
 
-        // 2. Statistik Keseluruhan
+        $tanggalMulai = $parseDate($request->input('tanggal_mulai') ?? $request->input('start_date'));
+        $tanggalSelesai = $parseDate($request->input('tanggal_selesai') ?? $request->input('end_date'));
+        $tanggalInput = $parseDate($request->input('tanggal_input'));
+
+        if ($tanggalMulai && $tanggalSelesai && $tanggalMulai > $tanggalSelesai) {
+            [$tanggalMulai, $tanggalSelesai] = [$tanggalSelesai, $tanggalMulai];
+        }
+
+        return [
+            'tanggalMulai'   => $tanggalMulai,
+            'tanggalSelesai' => $tanggalSelesai,
+            'tanggalInput'   => $tanggalInput,
+        ];
+    }
+
+    /**
+     * Terapkan filter rentang tanggal inklusif pada query builder.
+     */
+    private function applyDateRangeToQuery($query, string $column, array $dates): void
+    {
+        if ($dates['tanggalMulai'] || $dates['tanggalSelesai']) {
+            if ($dates['tanggalMulai']) {
+                $query->whereDate($column, '>=', $dates['tanggalMulai']);
+            }
+            if ($dates['tanggalSelesai']) {
+                $query->whereDate($column, '<=', $dates['tanggalSelesai']);
+            }
+        } elseif ($dates['tanggalInput']) {
+            $query->whereDate($column, $dates['tanggalInput']);
+        }
+    }
+
+    /**
+     * Buat suffix nama file PDF berdasarkan rentang tanggal aktif.
+     */
+    private function buildDateRangeFilenameSuffix(array $dates): string
+    {
+        if ($dates['tanggalMulai'] && $dates['tanggalSelesai']) {
+            return \Carbon\Carbon::parse($dates['tanggalMulai'])->format('d-m-Y')
+                . '_sd_'
+                . \Carbon\Carbon::parse($dates['tanggalSelesai'])->format('d-m-Y');
+        }
+        if ($dates['tanggalMulai']) {
+            return 'mulai_' . \Carbon\Carbon::parse($dates['tanggalMulai'])->format('d-m-Y');
+        }
+        if ($dates['tanggalSelesai']) {
+            return 'sampai_' . \Carbon\Carbon::parse($dates['tanggalSelesai'])->format('d-m-Y');
+        }
+        if ($dates['tanggalInput']) {
+            return \Carbon\Carbon::parse($dates['tanggalInput'])->format('d-m-Y');
+        }
+
+        return now()->format('d-m-Y_His');
+    }
+
+    /**
+     * Bangun query filter Laporan Permintaan Persediaan (web & PDF agar selalu sinkron).
+     */
+    private function buildLaporanPermintaanQuery(Request $request): array
+    {
+        $query = PermintaanPersediaan::with(['user', 'persediaan', 'items.persediaan']);
+        $dates = $this->parseDateRangeFilter($request);
+
+        $this->applyDateRangeToQuery($query, 'tanggal_permintaan', $dates);
+
+        if ($request->filled('status') && $request->status !== 'semua') {
+            $status = $request->status;
+            if ($status === 'disetujui') {
+                $query->whereIn('status', ['disetujui', 'disetujui_kasubag']);
+            } elseif ($status === 'ditolak') {
+                $query->whereIn('status', ['ditolak', 'ditolak_kasubag']);
+            } elseif ($status === 'pending') {
+                $query->whereIn('status', ['pending', 'dalam_review', 'diteruskan_kasubag']);
+            } else {
+                $query->where('status', $status);
+            }
+        }
+
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('nama_barang', 'like', '%' . $search . '%')
+                    ->orWhere('kode_barang', 'like', '%' . $search . '%')
+                    ->orWhere('tujuan_penggunaan', 'like', '%' . $search . '%')
+                    ->orWhereHas('user', fn($u) => $u->where('name', 'like', '%' . $search . '%'))
+                    ->orWhereHas('persediaan', fn($p) => $p->where('nama_barang', 'like', '%' . $search . '%'))
+                    ->orWhereHas('items', fn($i) => $i->where('nama_barang', 'like', '%' . $search . '%'));
+            });
+        }
+
+        return array_merge(['query' => $query], $dates);
+    }
+
+    public function laporanPermintaanPersediaan(Request $request)
+    {
+        $filtered = $this->buildLaporanPermintaanQuery($request);
+        $query = $filtered['query'];
+        $tanggalMulai = $filtered['tanggalMulai'];
+        $tanggalSelesai = $filtered['tanggalSelesai'];
+        $tanggalInput = $filtered['tanggalInput'];
+
+        // 1. Ambil SEMUA data permintaan sesuai filter beserta rincian items
+        $permintaan = $query->orderBy('tanggal_permintaan', 'desc')->orderBy('id', 'desc')->get();
+
+        // 2. Statistik Keseluruhan (sesuai filter)
         $stats = [
             'total' => $permintaan->count(),
-            'diproses' => $permintaan->whereIn('status', ['pending', 'dalam_review'])->count(),
+            'diproses' => $permintaan->whereIn('status', ['pending', 'dalam_review', 'diteruskan_kasubag'])->count(),
             'ditolak' => $permintaan->whereIn('status', ['ditolak', 'ditolak_kasubag'])->count(),
             'disetujui' => $permintaan->whereIn('status', ['disetujui', 'disetujui_kasubag'])->count(),
         ];
 
-        // 3. Statistik Bulan Ini 
-        // 🔥 PERBAIKAN 1: Tambahkan '?->' agar aman dari error tanggal null
-        $bulanIni = $permintaan->filter(fn($item) => $item->created_at?->isCurrentMonth());
+        // 3. Statistik Periode Terpilih (atau Bulan Ini bila tidak ada filter tanggal)
+        $hasDateFilter = (bool) ($tanggalMulai || $tanggalSelesai || $tanggalInput);
+        $periodeScope = $hasDateFilter
+            ? $permintaan
+            : $permintaan->filter(fn($item) => $item->tanggal_permintaan
+                ? \Carbon\Carbon::parse($item->tanggal_permintaan)->isCurrentMonth()
+                : ($item->created_at?->isCurrentMonth() ?? false));
+
         $statsBulanIni = [
-            'total' => $bulanIni->count(),
-            'disetujui' => $bulanIni->whereIn('status', ['disetujui', 'disetujui_kasubag'])->count(),
-            'pending' => $bulanIni->whereIn('status', ['pending', 'dalam_review'])->count(),
-            'ditolak' => $bulanIni->whereIn('status', ['ditolak', 'ditolak_kasubag'])->count(),
+            'total' => $periodeScope->count(),
+            'disetujui' => $periodeScope->whereIn('status', ['disetujui', 'disetujui_kasubag'])->count(),
+            'pending' => $periodeScope->whereIn('status', ['pending', 'dalam_review', 'diteruskan_kasubag'])->count(),
+            'ditolak' => $periodeScope->whereIn('status', ['ditolak', 'ditolak_kasubag'])->count(),
         ];
 
         // 4. Perhitungan Lanjutan (Rata-rata & Persentase)
         $approvalRate = $stats['total'] > 0 ? round(($stats['disetujui'] / $stats['total']) * 100) : 0;
-        
-        // 🔥 PERBAIKAN 2: Hindari method ->avg() yang sering error pada Collection. 
-        // Gunakan ->sum() dibagi total agar 100% aman dan akurat.
         $avgItems = $stats['total'] > 0 ? round($permintaan->sum('jumlah_diminta') / $stats['total']) : 0;
 
         // 5. Data Grafik Bulanan (Januari - Desember Tahun Ini)
         $monthlyData = [];
-        $maxMonth = 1; // Untuk rasio tinggi diagram batang
+        $maxMonth = 1;
         for ($i = 1; $i <= 12; $i++) {
-            // 🔥 PERBAIKAN 3: Tambahkan '?->' pada pencarian bulan
-            $count = $permintaan->filter(fn($item) => $item->created_at?->month == $i && $item->created_at?->year == date('Y'))->count();
+            $count = $permintaan->filter(function ($item) use ($i) {
+                $tgl = $item->tanggal_permintaan ? \Carbon\Carbon::parse($item->tanggal_permintaan) : $item->created_at;
+                return $tgl && $tgl->month == $i && $tgl->year == date('Y');
+            })->count();
             $monthlyData[$i] = $count;
             if ($count > $maxMonth) $maxMonth = $count;
         }
 
         // 6. Data Tab Gabungan (Dikelompokkan berdasarkan Pemohon)
-        $summaryData = $permintaan->groupBy('nama_lengkap')->map(function ($group) {
+        $summaryData = $permintaan->groupBy(fn($item) => $item->user->name ?? ($item->nama_lengkap ?: '-'))->map(function ($group) {
             return [
                 'total' => $group->count(),
                 'disetujui' => $group->whereIn('status', ['disetujui', 'disetujui_kasubag'])->count(),
-                'pending' => $group->whereIn('status', ['pending', 'dalam_review'])->count(),
+                'pending' => $group->whereIn('status', ['pending', 'dalam_review', 'diteruskan_kasubag'])->count(),
                 'ditolak' => $group->whereIn('status', ['ditolak', 'ditolak_kasubag'])->count(),
             ];
         });
@@ -1895,7 +2014,11 @@ class AdminPersediaanController extends Controller
             'avgItems',
             'monthlyData',
             'maxMonth',
-            'summaryData'
+            'summaryData',
+            'tanggalMulai',
+            'tanggalSelesai',
+            'tanggalInput',
+            'hasDateFilter'
         ));
     }
     // LAPORAN TRANSAKSI MASUK
@@ -1923,46 +2046,14 @@ class AdminPersediaanController extends Controller
             });
         }
 
-        $parseDate = static function ($value): ?string {
-            if (blank($value)) {
-                return null;
-            }
-            try {
-                return \Carbon\Carbon::parse($value)->format('Y-m-d');
-            } catch (\Throwable $e) {
-                return null;
-            }
-        };
-
-        $tanggalMulai = $parseDate($request->input('tanggal_mulai') ?? $request->input('start_date'));
-        $tanggalSelesai = $parseDate($request->input('tanggal_selesai') ?? $request->input('end_date'));
-        $tanggalInput = $parseDate($request->input('tanggal_input'));
-
-        if ($tanggalMulai && $tanggalSelesai && $tanggalMulai > $tanggalSelesai) {
-            [$tanggalMulai, $tanggalSelesai] = [$tanggalSelesai, $tanggalMulai];
-        }
-
-        if ($tanggalMulai || $tanggalSelesai) {
-            if ($tanggalMulai) {
-                $query->whereDate('tanggal_input', '>=', $tanggalMulai);
-            }
-            if ($tanggalSelesai) {
-                $query->whereDate('tanggal_input', '<=', $tanggalSelesai);
-            }
-        } elseif ($tanggalInput) {
-            $query->whereDate('tanggal_input', $tanggalInput);
-        }
+        $dates = $this->parseDateRangeFilter($request);
+        $this->applyDateRangeToQuery($query, 'tanggal_input', $dates);
 
         if ($request->filled('kode_kategori')) {
             $query->where('kode_kategori', $request->kode_kategori);
         }
 
-        return [
-            'query'          => $query,
-            'tanggalMulai'   => $tanggalMulai,
-            'tanggalSelesai' => $tanggalSelesai,
-            'tanggalInput'   => $tanggalInput,
-        ];
+        return array_merge(['query' => $query], $dates);
     }
 
     public function laporanTransaksiMasuk(Request $request)
@@ -2018,58 +2109,58 @@ class AdminPersediaanController extends Controller
             'tanggalInput'
         ));
 
-        if ($tanggalMulai && $tanggalSelesai) {
-            $periodeSuffix = \Carbon\Carbon::parse($tanggalMulai)->format('d-m-Y')
-                . '_sd_'
-                . \Carbon\Carbon::parse($tanggalSelesai)->format('d-m-Y');
-        } elseif ($tanggalMulai) {
-            $periodeSuffix = 'mulai_' . \Carbon\Carbon::parse($tanggalMulai)->format('d-m-Y');
-        } elseif ($tanggalSelesai) {
-            $periodeSuffix = 'sampai_' . \Carbon\Carbon::parse($tanggalSelesai)->format('d-m-Y');
-        } else {
-            $periodeSuffix = now()->format('d-m-Y_His');
-        }
+        $periodeSuffix = $this->buildDateRangeFilenameSuffix($filtered);
 
         $filename = 'Laporan_Transaksi_Masuk_' . $periodeSuffix . '.pdf';
 
         return $pdf->download($filename);
     }
     /**
-     * LAPORAN TRANSAKSI KELUAR - Index dengan chart & stats
+     * Bangun query filter Laporan Transaksi Keluar (web & PDF agar selalu sinkron).
      */
-    public function laporanTransaksiKeluar(Request $request)
+    private function buildLaporanTransaksiKeluarQuery(Request $request): array
     {
-        // 1. Tambahkan eager loading 'persediaan' (atau nama relasi master data Anda)
-        // Ini berfungsi agar satuan barang bisa dipanggil di view
         $query = TransaksiKeluarPersediaan::with('persediaan');
 
-        // Filters
         if ($request->filled('search')) {
-            $query->where(function ($q) use ($request) {
-                $q->where('kode_barang', 'like', '%' . $request->search . '%')
-                    ->orWhere('nama_barang', 'like', '%' . $request->search . '%')
-                    ->orWhere('nomor_transaksi', 'like', '%' . $request->search . '%')
-                    ->orWhere('kode_kategori', 'like', '%' . $request->search . '%')
-                    ->orWhere('kategori', 'like', '%' . $request->search . '%');
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('kode_barang', 'like', '%' . $search . '%')
+                    ->orWhere('nama_barang', 'like', '%' . $search . '%')
+                    ->orWhere('nomor_transaksi', 'like', '%' . $search . '%')
+                    ->orWhere('kode_kategori', 'like', '%' . $search . '%')
+                    ->orWhere('kategori', 'like', '%' . $search . '%');
             });
         }
 
-        if ($request->filled('tanggal_input')) {
-            $query->whereDate('tanggal_input', $request->tanggal_input);
-        }
+        $dates = $this->parseDateRangeFilter($request);
+        $this->applyDateRangeToQuery($query, 'tanggal_input', $dates);
 
         if ($request->filled('kode_kategori')) {
             $query->where('kode_kategori', $request->kode_kategori);
         }
 
+        return array_merge(['query' => $query], $dates);
+    }
+
+    /**
+     * LAPORAN TRANSAKSI KELUAR - Index dengan chart & stats
+     */
+    public function laporanTransaksiKeluar(Request $request)
+    {
+        $filtered = $this->buildLaporanTransaksiKeluarQuery($request);
+        $query = $filtered['query'];
+        $tanggalMulai = $filtered['tanggalMulai'];
+        $tanggalSelesai = $filtered['tanggalSelesai'];
+        $tanggalInput = $filtered['tanggalInput'];
+
         // 2. Hitung Summary (TOTAL) BERDASARKAN FILTER SEBELUM PAGINATION
-        // Gunakan 'clone' agar kondisi $query (filter) ikut terhitung tapi tidak merusak query utama
         $totalTransaksi = (clone $query)->count();
         $totalItem      = (int) (clone $query)->sum('jumlah_keluar');
         $totalNilai     = (int) (clone $query)->sum('total');
 
         // 3. Eksekusi Pagination
-        $transaksi = $query->latest()->paginate(10);
+        $transaksi = $query->latest('tanggal_input')->latest('id')->paginate(10)->withQueryString();
 
         // 📊 CHART & STATS DATA
         $chartData = [];
@@ -2128,14 +2219,16 @@ class AdminPersediaanController extends Controller
             'rata_rata_transaksi' => $totalTransaksi > 0 ? $totalNilai / $totalTransaksi : 0,
         ];
 
-        // Pastikan variabel total juga di-passing sebagai variabel terpisah 
-        // agar mudah dipanggil langsung di card Blade Anda
+        // Pastikan variabel total & rentang tanggal juga di-passing sebagai variabel terpisah
         return view('adminpersediian.laporan_transaksikeluar', compact(
-            'transaksi', 
+            'transaksi',
             'chartData',
             'totalTransaksi',
             'totalItem',
-            'totalNilai'
+            'totalNilai',
+            'tanggalMulai',
+            'tanggalSelesai',
+            'tanggalInput'
         ));
     }
 
@@ -2144,34 +2237,26 @@ class AdminPersediaanController extends Controller
      */
     public function downloadLaporanTransaksiKeluarPdf(Request $request)
     {
-        $query = TransaksiKeluarPersediaan::with('persediaan');
-
-        // Terapkan filter yang sama dengan web
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('kode_barang', 'like', "%{$search}%")
-                    ->orWhere('nama_barang', 'like', "%{$search}%")
-                    ->orWhere('nomor_transaksi', 'like', "%{$search}%")
-                    ->orWhere('kode_kategori', 'like', "%{$search}%")
-                    ->orWhere('kategori', 'like', "%{$search}%");
-            });
-        }
-        if ($request->filled('tanggal_input')) {
-            $query->whereDate('tanggal_input', $request->tanggal_input);
-        }
-        if ($request->filled('kode_kategori')) {
-            $query->where('kode_kategori', $request->kode_kategori);
-        }
+        $filtered = $this->buildLaporanTransaksiKeluarQuery($request);
+        $query = $filtered['query'];
+        $tanggalMulai = $filtered['tanggalMulai'];
+        $tanggalSelesai = $filtered['tanggalSelesai'];
+        $tanggalInput = $filtered['tanggalInput'];
 
         // Ambil semua data tanpa pagination
-        $transaksi = $query->orderBy('tanggal_input', 'desc')->get();
+        $transaksi = $query->orderBy('tanggal_input', 'desc')->orderBy('id', 'desc')->get();
 
         // Generate PDF
-        $pdf = Pdf::loadView('adminpersediian.pdf_laporan_transaksi_keluar', compact('transaksi'))
-            ->setPaper('A4', 'landscape');
+        $pdf = Pdf::loadView('adminpersediian.pdf_laporan_transaksi_keluar', compact(
+            'transaksi',
+            'tanggalMulai',
+            'tanggalSelesai',
+            'tanggalInput'
+        ))->setPaper('A4', 'landscape');
 
-        return $pdf->download('Laporan_Transaksi_Keluar_' . now()->format('Y-m-d') . '.pdf');
+        $periodeSuffix = $this->buildDateRangeFilenameSuffix($filtered);
+
+        return $pdf->download('Laporan_Transaksi_Keluar_' . $periodeSuffix . '.pdf');
     }
 
     /**
@@ -2179,35 +2264,36 @@ class AdminPersediaanController extends Controller
      */
     public function downloadLaporanPermintaan(Request $request)
     {
-        // Gunakan eager loading untuk efisiensi query
-        $query = \App\Models\PermintaanPersediaan::with(['user', 'persediaan', 'items.persediaan']);
-
-        // Terapkan filter yang sama dengan tampilan web jika diperlukan
-        if ($request->filled('status') && $request->status !== 'semua') {
-            $query->where('status', $request->status);
-        }
-
-        if ($request->filled('search')) {
-            $query->where(function ($q) use ($request) {
-                $q->where('nama_lengkap', 'like', '%' . $request->search . '%')
-                    ->orWhereHas('persediaan', function ($p) use ($request) {
-                        $p->where('nama_barang', 'like', '%' . $request->search . '%');
-                    });
-            });
-        }
+        $filtered = $this->buildLaporanPermintaanQuery($request);
+        $query = $filtered['query'];
+        $tanggalMulai = $filtered['tanggalMulai'];
+        $tanggalSelesai = $filtered['tanggalSelesai'];
+        $tanggalInput = $filtered['tanggalInput'];
 
         // Ambil semua data sesuai filter tanpa pagination
-        $permintaan = $query->orderBy('tanggal_permintaan', 'desc')->get();
+        $permintaan = $query->orderBy('tanggal_permintaan', 'desc')->orderBy('id', 'desc')->get();
 
         // Hitung total item yang disetujui untuk laporan
-        $totalItemDisetujui = $permintaan->whereIn('status', ['disetujui', 'disetujui_kasubag'])->sum('jumlah_diminta');
+        $totalItemDisetujui = $permintaan->whereIn('status', ['disetujui', 'disetujui_kasubag'])->sum(function ($item) {
+            $dItems = $item->items ?? collect();
+            return $dItems->count() > 0
+                ? $dItems->sum(fn($d) => $d->jumlah_disetujui ?? $d->jumlah_diminta)
+                : ($item->jumlah_disetujui ?? $item->jumlah_diminta);
+        });
         $totalTransaksiDisetujui = $permintaan->whereIn('status', ['disetujui', 'disetujui_kasubag'])->count();
 
         // Generate PDF
-        $pdf = Pdf::loadView('adminpersediian.pdf_laporan_permintaan', compact('permintaan', 'totalItemDisetujui', 'totalTransaksiDisetujui'))
-            ->setPaper('A4', 'landscape');
+        $pdf = Pdf::loadView('adminpersediian.pdf_laporan_permintaan', compact(
+            'permintaan',
+            'totalItemDisetujui',
+            'totalTransaksiDisetujui',
+            'tanggalMulai',
+            'tanggalSelesai',
+            'tanggalInput'
+        ))->setPaper('A4', 'landscape');
 
-        // Download file
-        return $pdf->download('Laporan_Permintaan_Persediaan_' . now()->format('Y-m-d') . '.pdf');
+        $periodeSuffix = $this->buildDateRangeFilenameSuffix($filtered);
+
+        return $pdf->download('Laporan_Permintaan_Persediaan_' . $periodeSuffix . '.pdf');
     }
 }

@@ -35,6 +35,20 @@
   .page-top p { font-size: 13px; color: var(--muted); }
   .btn-unduh { display: flex; align-items: center; gap: 7px; padding: 10px 18px; border-radius: 10px; background: var(--blue); color: white; font-size: 13.5px; font-weight: 700; border: none; cursor: pointer; box-shadow: 0 4px 14px rgba(79,111,255,.35); transition: all .2s; }
 
+  /* FILTER BAR */
+  .filter-bar { background: var(--surface); border-radius: var(--radius); border: 1px solid var(--border); padding: 18px 20px; margin-bottom: 20px; }
+  .filter-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .filter-input { padding: 10px 14px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--bg); font-family: inherit; font-size: 13px; color: var(--text); }
+  .filter-input:focus { outline: none; border-color: var(--blue); }
+  .filter-select { padding: 10px 14px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--bg); font-family: inherit; font-size: 13px; color: var(--text); cursor: pointer; }
+  .date-range-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--bg); padding: 4px 10px; border-radius: 10px; border: 1.5px solid var(--border); }
+  .date-range-group label { font-size: 12px; font-weight: 700; color: #64748B; white-space: nowrap; }
+  .date-range-group .filter-input { border: none; background: transparent; padding: 6px 4px; }
+  .date-sep { font-size: 12px; font-weight: 700; color: var(--muted); }
+  .btn-filter { padding: 10px 18px; border-radius: 10px; border: none; background: var(--blue); color: #fff; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .btn-filter:hover { background: var(--blue-dark); }
+  .periode-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-size: 12px; font-weight: 700; }
+
   /* STATS */
   .stats-grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; margin-bottom: 20px; }
   .stat-card { background: var(--surface); border-radius: var(--radius); padding: 20px; border: 1px solid var(--border); transition: transform .2s, box-shadow .2s; }
@@ -131,10 +145,50 @@
         <h1>Laporan Permintaan Persediaan</h1>
         <p>Analisis Data Persediaan dan Peminjaman</p>
       </div>
-      <a href="{{ route('adminpersediaan.laporan.download', request()->query()) }}" class="btn-unduh" style="text-decoration: none;">
+      <a href="{{ route('adminpersediaan.laporan.download', request()->query()) }}" class="btn-unduh" style="text-decoration: none;" target="_blank">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="white"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
         Unduh Laporan (PDF)
       </a>
+    </div>
+
+    <!-- FILTER RENTANG TANGGAL & STATUS -->
+    <div class="filter-bar">
+      <form method="GET" action="{{ route('adminpersediaan.laporan-permintaan-persediaan') }}">
+        <div class="filter-row">
+          <input type="text" name="search" class="filter-input" placeholder="Cari pemohon, nama barang, tujuan..." value="{{ request('search') }}" style="min-width: 220px;">
+          <div class="date-range-group">
+            <label for="tanggal_mulai">Dari</label>
+            <input type="date" id="tanggal_mulai" name="tanggal_mulai" class="filter-input" value="{{ $tanggalMulai ?? request('tanggal_mulai') }}" max="{{ $tanggalSelesai ?? request('tanggal_selesai') }}">
+            <span class="date-sep">s/d</span>
+            <label for="tanggal_selesai">Sampai</label>
+            <input type="date" id="tanggal_selesai" name="tanggal_selesai" class="filter-input" value="{{ $tanggalSelesai ?? request('tanggal_selesai') }}" min="{{ $tanggalMulai ?? request('tanggal_mulai') }}">
+          </div>
+          <select name="status" class="filter-select" onchange="this.form.submit()">
+            <option value="">Semua Status</option>
+            <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Pending / Diproses</option>
+            <option value="disetujui" {{ request('status') === 'disetujui' ? 'selected' : '' }}>Disetujui</option>
+            <option value="ditolak" {{ request('status') === 'ditolak' ? 'selected' : '' }}>Ditolak</option>
+            <option value="dibatalkan" {{ request('status') === 'dibatalkan' ? 'selected' : '' }}>Dibatalkan</option>
+          </select>
+          <button type="submit" class="btn-filter">Terapkan</button>
+          @if(request()->hasAny(['search', 'tanggal_mulai', 'tanggal_selesai', 'tanggal_input', 'status']))
+            <a href="{{ route('adminpersediaan.laporan-permintaan-persediaan') }}" class="filter-input" style="background:#FEF2F2;color:#EF4444;padding:10px 16px;text-decoration:none;border-color:#FECACA;font-weight:600;">Reset</a>
+          @endif
+        </div>
+      </form>
+      @if(!empty($tanggalMulai) || !empty($tanggalSelesai) || !empty($tanggalInput))
+        <div style="margin-top: 10px;">
+          @if(!empty($tanggalMulai) && !empty($tanggalSelesai))
+            <span class="periode-pill">Periode: {{ \Carbon\Carbon::parse($tanggalMulai)->format('d/m/Y') }} s/d {{ \Carbon\Carbon::parse($tanggalSelesai)->format('d/m/Y') }}</span>
+          @elseif(!empty($tanggalMulai))
+            <span class="periode-pill">Mulai: {{ \Carbon\Carbon::parse($tanggalMulai)->format('d/m/Y') }}</span>
+          @elseif(!empty($tanggalSelesai))
+            <span class="periode-pill">Sampai: {{ \Carbon\Carbon::parse($tanggalSelesai)->format('d/m/Y') }}</span>
+          @elseif(!empty($tanggalInput))
+            <span class="periode-pill">Tanggal: {{ \Carbon\Carbon::parse($tanggalInput)->format('d/m/Y') }}</span>
+          @endif
+        </div>
+      @endif
     </div>
 
     <!-- ROW 1: STATISTIK UMUM -->
@@ -180,7 +234,7 @@
           <div class="stat-icon ic-blue">
             <svg viewBox="0 0 24 24"><path d="M17 12h-5v5h5v-5zM16 1v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-1V1h-2zm3 18H5V8h14v11z"/></svg>
           </div>
-          <span class="stat-label-sm">Status Bulan Ini</span>
+          <span class="stat-label-sm">{{ !empty($hasDateFilter) ? 'Status Periode Terpilih' : 'Status Bulan Ini' }}</span>
         </div>
         <div style="font-size:22px;font-weight:800;color:var(--blue);margin-bottom:12px">
             {{ $statsBulanIni['total'] }} <span style="font-size:14px;color:var(--muted);font-weight:500">transaksi</span>
@@ -235,7 +289,7 @@
     <div style="margin-bottom: 20px; max-width: 420px;">
       <div class="chart-card">
         <div class="chart-title">Distribusi Status</div>
-        <div class="chart-sub">Komposisi bulan ini</div>
+        <div class="chart-sub">{{ !empty($hasDateFilter) ? 'Komposisi periode terpilih' : 'Komposisi bulan ini' }}</div>
         
         <div class="donut-container">
             <svg class="donut-svg" viewBox="0 0 150 150">
@@ -386,6 +440,26 @@
       document.getElementById('arc-ditolak').style.strokeDasharray = `${pctDitolak} ${circumference}`;
       document.getElementById('arc-ditolak').style.strokeDashoffset = `-${pctDisetujui + pctPending}`;
   }
+
+  (function () {
+    const startInput = document.getElementById('tanggal_mulai');
+    const endInput = document.getElementById('tanggal_selesai');
+    if (!startInput || !endInput) return;
+
+    startInput.addEventListener('change', function () {
+      endInput.min = this.value || '';
+      if (this.value && endInput.value && endInput.value < this.value) {
+        endInput.value = this.value;
+      }
+    });
+
+    endInput.addEventListener('change', function () {
+      startInput.max = this.value || '';
+      if (this.value && startInput.value && startInput.value > this.value) {
+        startInput.value = this.value;
+      }
+    });
+  })();
 </script>
 
 </body>

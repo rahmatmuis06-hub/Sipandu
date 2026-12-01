@@ -78,8 +78,32 @@
     padding: 20px;
     margin-bottom: 24px;
   }
-  .filter-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .filter-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .filter-group { display: flex; align-items: center; gap: 8px; }
+  .date-range-group {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    background: var(--bg); padding: 4px 10px; border-radius: 10px;
+    border: 1.5px solid var(--border);
+  }
+  .date-range-group label {
+    font-size: 12px; font-weight: 700; color: var(--text-muted); white-space: nowrap;
+  }
+  .date-range-group .filter-input {
+    border: none; background: transparent; padding: 6px 4px;
+  }
+  .date-sep { font-size: 12px; font-weight: 700; color: var(--muted); }
+  .btn-filter {
+    padding: 10px 18px; border-radius: 10px; border: none;
+    background: var(--danger); color: #fff; font-family: inherit;
+    font-size: 13px; font-weight: 700; cursor: pointer; transition: all .15s;
+  }
+  .btn-filter:hover { background: #DC2626; }
+  .periode-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 12px; border-radius: 999px;
+    background: #FEF2F2; color: #B91C1C;
+    border: 1px solid #FECACA; font-size: 12px; font-weight: 700;
+  }
   .filter-input {
     padding: 10px 14px; border-radius: 10px;
     border: 1.5px solid var(--border); background: var(--bg);
@@ -239,10 +263,14 @@
     <form method="GET" action="{{ route('adminpersediaan.laporan-transaksi-keluar') }}">
       <div class="filter-row">
         <div class="filter-group">
-          <input type="text" name="search" class="filter-input" placeholder="Cari kode barang, nama barang, no transaksi..." value="{{ request('search') }}" style="width: 280px;">
+          <input type="text" name="search" class="filter-input" placeholder="Cari kode barang, nama barang, no transaksi..." value="{{ request('search') }}" style="width: 260px;">
         </div>
-        <div class="filter-group">
-          <input type="date" name="tanggal_input" class="filter-input" value="{{ request('tanggal_input') }}">
+        <div class="date-range-group">
+          <label for="tanggal_mulai">Dari</label>
+          <input type="date" id="tanggal_mulai" name="tanggal_mulai" class="filter-input" value="{{ $tanggalMulai ?? request('tanggal_mulai') }}" max="{{ $tanggalSelesai ?? request('tanggal_selesai') }}">
+          <span class="date-sep">s/d</span>
+          <label for="tanggal_selesai">Sampai</label>
+          <input type="date" id="tanggal_selesai" name="tanggal_selesai" class="filter-input" value="{{ $tanggalSelesai ?? request('tanggal_selesai') }}" min="{{ $tanggalMulai ?? request('tanggal_mulai') }}">
         </div>
         <div class="filter-group">
           <select name="kode_kategori" class="filter-select" onchange="this.form.submit()">
@@ -252,7 +280,8 @@
             @endforeach
           </select>
         </div>
-        @if(request()->hasAny(['search', 'tanggal_input', 'kode_kategori']))
+        <button type="submit" class="btn-filter">Terapkan</button>
+        @if(request()->hasAny(['search', 'tanggal_mulai', 'tanggal_selesai', 'tanggal_input', 'kode_kategori']))
           <a href="{{ route('adminpersediaan.laporan-transaksi-keluar') }}" class="filter-input" style="background:#FEF2F2;color:#EF4444;text-decoration:none;border-color:#FECACA;font-weight:600;">Reset</a>
         @endif
       </div>
@@ -297,7 +326,7 @@
 
   {{-- TABLE --}}
     <div class="table-card">
-      <div class="table-toolbar">
+      <div class="table-toolbar" style="justify-content: space-between;">
         <span style="font-size:13px;color:var(--muted);font-weight:600;">
           @if($transaksi instanceof \Illuminate\Pagination\LengthAwarePaginator)
             {{ $transaksi->firstItem() ?? 0 }}–{{ $transaksi->lastItem() ?? 0 }} dari {{ $transaksi->total() }} data
@@ -305,6 +334,15 @@
             {{ $transaksi->count() }} data
           @endif
         </span>
+        @if(!empty($tanggalMulai) && !empty($tanggalSelesai))
+          <span class="periode-pill">Periode: {{ \Carbon\Carbon::parse($tanggalMulai)->format('d/m/Y') }} s/d {{ \Carbon\Carbon::parse($tanggalSelesai)->format('d/m/Y') }}</span>
+        @elseif(!empty($tanggalMulai))
+          <span class="periode-pill">Mulai: {{ \Carbon\Carbon::parse($tanggalMulai)->format('d/m/Y') }}</span>
+        @elseif(!empty($tanggalSelesai))
+          <span class="periode-pill">Sampai: {{ \Carbon\Carbon::parse($tanggalSelesai)->format('d/m/Y') }}</span>
+        @elseif(!empty($tanggalInput))
+          <span class="periode-pill">Tanggal: {{ \Carbon\Carbon::parse($tanggalInput)->format('d/m/Y') }}</span>
+        @endif
       </div>
       
       <div class="table-responsive">
@@ -363,6 +401,28 @@
     </div>
   </div>
 </main>
+
+<script>
+  (function () {
+    const startInput = document.getElementById('tanggal_mulai');
+    const endInput = document.getElementById('tanggal_selesai');
+    if (!startInput || !endInput) return;
+
+    startInput.addEventListener('change', function () {
+      endInput.min = this.value || '';
+      if (this.value && endInput.value && endInput.value < this.value) {
+        endInput.value = this.value;
+      }
+    });
+
+    endInput.addEventListener('change', function () {
+      startInput.max = this.value || '';
+      if (this.value && startInput.value && startInput.value > this.value) {
+        startInput.value = this.value;
+      }
+    });
+  })();
+</script>
 
 </body>
 </html>
