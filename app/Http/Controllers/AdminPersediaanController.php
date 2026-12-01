@@ -1900,15 +1900,17 @@ class AdminPersediaanController extends Controller
     }
     // LAPORAN TRANSAKSI MASUK
 
-    public function laporanTransaksiMasuk(Request $request)
+    /**
+     * Bangun query filter Laporan Transaksi Masuk (web & PDF agar selalu sinkron).
+     */
+    private function buildLaporanTransaksiMasukQuery(Request $request): array
     {
         $query = TransaksiMasukPersediaan::query();
 
-        // Filters...
         if ($request->filled('search')) {
             $search = $request->search;
             $isSqlite = DB::connection()->getDriverName() === 'sqlite';
-            $concatSql = $isSqlite 
+            $concatSql = $isSqlite
                 ? "(kode_kategori || '-' || kode_barang) like ?"
                 : "CONCAT(kode_kategori, '-', kode_barang) like ?";
 
@@ -1920,12 +1922,56 @@ class AdminPersediaanController extends Controller
                     ->orWhereRaw($concatSql, ['%' . $search . '%']);
             });
         }
-        if ($request->filled('tanggal_input')) {
-            $query->whereDate('tanggal_input', $request->tanggal_input);
+
+        $parseDate = static function ($value): ?string {
+            if (blank($value)) {
+                return null;
+            }
+            try {
+                return \Carbon\Carbon::parse($value)->format('Y-m-d');
+            } catch (\Throwable $e) {
+                return null;
+            }
+        };
+
+        $tanggalMulai = $parseDate($request->input('tanggal_mulai') ?? $request->input('start_date'));
+        $tanggalSelesai = $parseDate($request->input('tanggal_selesai') ?? $request->input('end_date'));
+        $tanggalInput = $parseDate($request->input('tanggal_input'));
+
+        if ($tanggalMulai && $tanggalSelesai && $tanggalMulai > $tanggalSelesai) {
+            [$tanggalMulai, $tanggalSelesai] = [$tanggalSelesai, $tanggalMulai];
         }
+
+        if ($tanggalMulai || $tanggalSelesai) {
+            if ($tanggalMulai) {
+                $query->whereDate('tanggal_input', '>=', $tanggalMulai);
+            }
+            if ($tanggalSelesai) {
+                $query->whereDate('tanggal_input', '<=', $tanggalSelesai);
+            }
+        } elseif ($tanggalInput) {
+            $query->whereDate('tanggal_input', $tanggalInput);
+        }
+
         if ($request->filled('kode_kategori')) {
             $query->where('kode_kategori', $request->kode_kategori);
         }
+
+        return [
+            'query'          => $query,
+            'tanggalMulai'   => $tanggalMulai,
+            'tanggalSelesai' => $tanggalSelesai,
+            'tanggalInput'   => $tanggalInput,
+        ];
+    }
+
+    public function laporanTransaksiMasuk(Request $request)
+    {
+        $filtered = $this->buildLaporanTransaksiMasukQuery($request);
+        $query = $filtered['query'];
+        $tanggalMulai = $filtered['tanggalMulai'];
+        $tanggalSelesai = $filtered['tanggalSelesai'];
+        $tanggalInput = $filtered['tanggalInput'];
 
         // Hitung Summary (TOTAL) BERDASARKAN FILTER SEBELUM PAGINATION
         $stats = [
@@ -1934,9 +1980,15 @@ class AdminPersediaanController extends Controller
             'total_item'      => (int) (clone $query)->sum('jumlah_masuk'),
         ];
 
-        $transaksi = $query->latest('tanggal_input')->paginate(10)->withQueryString();
+        $transaksi = $query->latest('tanggal_input')->latest('id')->paginate(10)->withQueryString();
 
-        return view('adminpersediian.laporan_transaksimasuk', compact('transaksi', 'stats'));
+        return view('adminpersediian.laporan_transaksimasuk', compact(
+            'transaksi',
+            'stats',
+            'tanggalMulai',
+            'tanggalSelesai',
+            'tanggalInput'
+        ));
     }
 
     /**
@@ -1944,34 +1996,13 @@ class AdminPersediaanController extends Controller
      */
     public function downloadLaporanTransaksiMasuk(Request $request)
     {
-        $query = TransaksiMasukPersediaan::query();
+        $filtered = $this->buildLaporanTransaksiMasukQuery($request);
+        $query = $filtered['query'];
+        $tanggalMulai = $filtered['tanggalMulai'];
+        $tanggalSelesai = $filtered['tanggalSelesai'];
+        $tanggalInput = $filtered['tanggalInput'];
 
-        // Filter sama persis
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $isSqlite = DB::connection()->getDriverName() === 'sqlite';
-            $concatSql = $isSqlite 
-                ? "(kode_kategori || '-' || kode_barang) like ?"
-                : "CONCAT(kode_kategori, '-', kode_barang) like ?";
-
-            $query->where(function ($q) use ($search, $concatSql) {
-                $q->where('kode_barang', 'like', '%' . $search . '%')
-                    ->orWhere('nama_barang', 'like', '%' . $search . '%')
-                    ->orWhere('kode_kategori', 'like', '%' . $search . '%')
-                    ->orWhere('kategori', 'like', '%' . $search . '%')
-                    ->orWhereRaw($concatSql, ['%' . $search . '%']);
-            });
-        }
-
-        if ($request->filled('tanggal_input')) {
-            $query->whereDate('tanggal_input', $request->tanggal_input);
-        }
-
-        if ($request->filled('kode_kategori')) {
-            $query->where('kode_kategori', $request->kode_kategori);
-        }
-
-        $transaksi = $query->latest('tanggal_input')->get(); // Semua data untuk PDF
+        $transaksi = $query->latest('tanggal_input')->latest('id')->get(); // Semua data untuk PDF
 
         $stats = [
             'total_transaksi' => $transaksi->count(),
@@ -1979,10 +2010,27 @@ class AdminPersediaanController extends Controller
             'total_item'      => (int) $transaksi->sum('jumlah_masuk'),
         ];
 
-        // ✅ PAKAI BLADE YANG SUDAH ADA!
-        $pdf = PDF::loadView('adminpersediian.laporan_transaksimasuk_pdf', compact('transaksi', 'stats'));
+        $pdf = PDF::loadView('adminpersediian.laporan_transaksimasuk_pdf', compact(
+            'transaksi',
+            'stats',
+            'tanggalMulai',
+            'tanggalSelesai',
+            'tanggalInput'
+        ));
 
-        $filename = 'Laporan_Transaksi_Masuk_' . now()->format('d-m-Y_His') . '.pdf';
+        if ($tanggalMulai && $tanggalSelesai) {
+            $periodeSuffix = \Carbon\Carbon::parse($tanggalMulai)->format('d-m-Y')
+                . '_sd_'
+                . \Carbon\Carbon::parse($tanggalSelesai)->format('d-m-Y');
+        } elseif ($tanggalMulai) {
+            $periodeSuffix = 'mulai_' . \Carbon\Carbon::parse($tanggalMulai)->format('d-m-Y');
+        } elseif ($tanggalSelesai) {
+            $periodeSuffix = 'sampai_' . \Carbon\Carbon::parse($tanggalSelesai)->format('d-m-Y');
+        } else {
+            $periodeSuffix = now()->format('d-m-Y_His');
+        }
+
+        $filename = 'Laporan_Transaksi_Masuk_' . $periodeSuffix . '.pdf';
 
         return $pdf->download($filename);
     }

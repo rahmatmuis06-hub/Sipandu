@@ -92,8 +92,14 @@
             <td><strong>Filter Data</strong></td>
             <td>:</td>
             <td colspan="2">
-                @if(request('tanggal_input'))
-                    Tgl: {{ \Carbon\Carbon::parse(request('tanggal_input'))->format('d/m/Y') }}
+                @if(!empty($tanggalMulai) && !empty($tanggalSelesai))
+                    Periode: {{ \Carbon\Carbon::parse($tanggalMulai)->format('d/m/Y') }} s/d {{ \Carbon\Carbon::parse($tanggalSelesai)->format('d/m/Y') }}
+                @elseif(!empty($tanggalMulai))
+                    Mulai Tgl: {{ \Carbon\Carbon::parse($tanggalMulai)->format('d/m/Y') }}
+                @elseif(!empty($tanggalSelesai))
+                    Sampai Tgl: {{ \Carbon\Carbon::parse($tanggalSelesai)->format('d/m/Y') }}
+                @elseif(!empty($tanggalInput) || request('tanggal_input'))
+                    Tgl: {{ \Carbon\Carbon::parse($tanggalInput ?? request('tanggal_input'))->format('d/m/Y') }}
                 @else
                     Semua Periode
                 @endif
