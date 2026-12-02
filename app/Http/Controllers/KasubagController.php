@@ -175,49 +175,60 @@ class KasubagController extends Controller
     {
         $request->validate(['komentar' => 'nullable|string|max:1000']);
 
-        // Cek apakah masih dalam review
-        if ($peminjaman->status !== 'diteruskan_kasubag') {
-            return response()->json([
-                'success' => false,
-                'message' => 'Peminjaman belum diteruskan ke Kasubag atau sudah diproses!'
-            ], 400);
-        }
+        $result = DB::transaction(function () use ($request, $peminjaman) {
+            $locked = PeminjamanGedung::whereKey($peminjaman->id)->lockForUpdate()->firstOrFail();
 
-        $peminjaman->update([
-            'status' => 'disetujui_kasubag',
-            'approved_by_kasubag_id' => auth()->id(),
-            'approved_by_kasubag_date' => now(),
-            'komentar' => $request->komentar
-        ]);
+            if ($locked->status !== 'diteruskan_kasubag') {
+                return [
+                    'ok' => false,
+                    'message' => 'Peminjaman belum diteruskan ke Kasubag atau sudah diproses sebelumnya (' . $locked->status . ')!',
+                ];
+            }
+
+            $locked->update([
+                'status' => 'disetujui_kasubag',
+                'approved_by_kasubag_id' => auth()->id(),
+                'approved_by_kasubag_date' => now(),
+                'komentar' => $request->komentar
+            ]);
+
+            return ['ok' => true, 'message' => 'Peminjaman berhasil disetujui!'];
+        });
 
         return response()->json([
-            'success' => true,
-            'message' => 'Peminjaman berhasil disetujui!'
-        ]);
+            'success' => $result['ok'],
+            'message' => $result['message']
+        ], $result['ok'] ? 200 : 400);
     }
 
     public function rejectByKasubag(Request $request, PeminjamanGedung $peminjaman)
     {
         $request->validate(['komentar' => 'required|string|max:1000']);
 
-        if ($peminjaman->status !== 'diteruskan_kasubag') {
-            return response()->json([
-                'success' => false,
-                'message' => 'Peminjaman ditolak Kasubag!'
-            ], 400);
-        }
+        $result = DB::transaction(function () use ($request, $peminjaman) {
+            $locked = PeminjamanGedung::whereKey($peminjaman->id)->lockForUpdate()->firstOrFail();
 
-        $peminjaman->update([
-            'status' => 'ditolak',
-            'approved_by_kasubag_id' => auth()->id(),
-            'approved_by_kasubag_date' => now(),
-            'komentar' => $request->komentar
-        ]);
+            if ($locked->status !== 'diteruskan_kasubag') {
+                return [
+                    'ok' => false,
+                    'message' => 'Peminjaman belum diteruskan ke Kasubag atau sudah diproses sebelumnya (' . $locked->status . ')!',
+                ];
+            }
+
+            $locked->update([
+                'status' => 'ditolak',
+                'approved_by_kasubag_id' => auth()->id(),
+                'approved_by_kasubag_date' => now(),
+                'komentar' => $request->komentar
+            ]);
+
+            return ['ok' => true, 'message' => 'Peminjaman berhasil ditolak!'];
+        });
 
         return response()->json([
-            'success' => true,
-            'message' => 'Peminjaman berhasil ditolak!'
-        ]);
+            'success' => $result['ok'],
+            'message' => $result['message']
+        ], $result['ok'] ? 200 : 400);
     }
 
     public function downloadSurat(PeminjamanGedung $peminjaman)
@@ -303,30 +314,38 @@ class KasubagController extends Controller
 
     public function approvePeminjamanBarang(Request $request, $id)
     {
-        $peminjaman = PeminjamanBarang::findOrFail($id);
+        $result = DB::transaction(function () use ($request, $id) {
+            $peminjaman = PeminjamanBarang::whereKey($id)->lockForUpdate()->firstOrFail();
 
-        if ($peminjaman->status !== 'diteruskan_kasubag') {
-            return back()->with('error', 'Data belum diteruskan ke Kasubag atau sudah diproses sebelumnya!');
+            if ($peminjaman->status !== 'diteruskan_kasubag') {
+                return ['error' => 'Data belum diteruskan ke Kasubag atau sudah diproses sebelumnya (' . $peminjaman->status . ')!'];
+            }
+
+            if ($request->action == 'setuju') {
+                $peminjaman->status = 'disetujui';
+                $peminjaman->approved_by_kasubag_id = auth()->id();
+                $peminjaman->approved_by_kasubag_date = now();
+                $peminjaman->save();
+
+                return ['success' => 'Peminjaman berhasil disetujui.'];
+            } elseif ($request->action == 'tolak') {
+                $peminjaman->status = 'ditolak';
+                $peminjaman->approved_by_kasubag_id = auth()->id();
+                $peminjaman->approved_by_kasubag_date = now();
+                $peminjaman->komentar = $request->komentar;
+                $peminjaman->save();
+
+                return ['success' => 'Peminjaman berhasil ditolak.'];
+            }
+
+            return ['error' => 'Aksi persetujuan tidak valid.'];
+        });
+
+        if (isset($result['error'])) {
+            return back()->with('error', $result['error']);
         }
-        
-        if ($request->action == 'setuju') {
-            $peminjaman->status = 'disetujui';
-            $peminjaman->approved_by_kasubag_id = auth()->id();
-            $peminjaman->approved_by_kasubag_date = now();
-            $peminjaman->save(); 
 
-            $pesan = 'Peminjaman berhasil disetujui.';
-        } elseif ($request->action == 'tolak') {
-            $peminjaman->status = 'ditolak';
-            $peminjaman->approved_by_kasubag_id = auth()->id();
-            $peminjaman->approved_by_kasubag_date = now();
-            $peminjaman->komentar = $request->komentar;
-            $peminjaman->save(); 
-
-            $pesan = 'Peminjaman berhasil ditolak.';
-        }
-
-        return back()->with('success', $pesan);
+        return back()->with('success', $result['success']);
     }
 
     // ====================================================================
@@ -356,25 +375,33 @@ class KasubagController extends Controller
             'action' => 'required|in:setuju,tolak'
         ]);
 
-        $peminjaman = PeminjamanKendaraan::findOrFail($id);
+        $result = DB::transaction(function () use ($request, $id) {
+            $peminjaman = PeminjamanKendaraan::whereKey($id)->lockForUpdate()->firstOrFail();
 
-        if (!in_array($peminjaman->status, ['pending', 'diteruskan_kasubag'])) {
-            return back()->with('error', 'Peminjaman kendaraan belum diteruskan ke Kasubag atau sudah diproses!');
+            if (!in_array($peminjaman->status, ['pending', 'diteruskan_kasubag'], true)) {
+                return ['error' => 'Peminjaman kendaraan belum diteruskan ke Kasubag atau sudah diproses (' . $peminjaman->status . ')!'];
+            }
+
+            if ($request->action === 'setuju') {
+                $peminjaman->status = 'disetujui';
+                $pesan = 'Peminjaman kendaraan berhasil disetujui.';
+            } else {
+                $peminjaman->status = 'ditolak';
+                $pesan = 'Peminjaman kendaraan telah ditolak.';
+            }
+
+            $peminjaman->approved_by_kasubag_id = auth()->id();
+            $peminjaman->approved_by_kasubag_date = now();
+            $peminjaman->save();
+
+            return ['success' => $pesan];
+        });
+
+        if (isset($result['error'])) {
+            return back()->with('error', $result['error']);
         }
 
-        if ($request->action === 'setuju') {
-            $peminjaman->status = 'disetujui';
-            $pesan = 'Peminjaman kendaraan berhasil disetujui.';
-        } else {
-            $peminjaman->status = 'ditolak';
-            $pesan = 'Peminjaman kendaraan telah ditolak.';
-        }
-
-        $peminjaman->approved_by_kasubag_id = auth()->id();
-        $peminjaman->approved_by_kasubag_date = now();
-        $peminjaman->save();
-
-        return back()->with('success', $pesan);
+        return back()->with('success', $result['success']);
     }
 
     public function showJsonKendaraan($id)
@@ -412,7 +439,7 @@ class KasubagController extends Controller
         return view('kasubag.persetujuan_permintaan_persediaan', compact('permintaan', 'stats'));
     }
 
-    // 🔥 METHOD YANG DIPERBAIKI UNTUK OTOMATISASI STOK DAN NOTIFIKASI QTY 🔥
+    // 🔥 METHOD YANG DIPERBAIKI UNTUK OTOMATISASI STOK DAN NOTIFIKASI QTY (ATOMIC LOCK) 🔥
     public function approvePermintaan(Request $request, PermintaanPersediaan $permintaan)
     {
         $request->validate([
@@ -423,44 +450,43 @@ class KasubagController extends Controller
             'tanggal_penerimaan.date' => 'Tanggal penerimaan tidak valid.',
         ]);
 
-        if (!in_array($permintaan->status, ['diteruskan_kasubag', 'disetujui_kasubag'])) {
-            return back()->with('error', 'Permintaan tidak valid untuk diproses!');
-        }
+        $error = DB::transaction(function () use ($request, $permintaan) {
+            $locked = PermintaanPersediaan::with(['items', 'persediaan', 'user'])
+                ->whereKey($permintaan->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if ($permintaan->status !== 'diteruskan_kasubag') {
-            return back()->with('error', 'Permintaan belum diteruskan ke Kasubag atau tidak valid untuk diproses!');
-        }
+            if ($locked->status !== 'diteruskan_kasubag') {
+                return 'Permintaan belum diteruskan ke Kasubag atau sudah diproses sebelumnya (' . $locked->status . ')!';
+            }
 
-        if ($request->action === 'setuju') {
-            $permintaan->loadMissing(['items.persediaan', 'persediaan']);
-
-            if ($permintaan->items && $permintaan->items->count() > 0) {
-                // ==========================================
-                // MULTI-ITEM: VALIDASI STOK TIAP ITEM
-                // ==========================================
-                foreach ($permintaan->items as $detail) {
-                    $pers = $detail->persediaan ?? Persediaan::find($detail->persediaan_id);
-                    if (!$pers || $pers->jumlah < $detail->jumlah_diminta) {
-                        $sisa = $pers->jumlah ?? 0;
-                        $nama = $pers->nama_barang ?? $detail->nama_barang;
-                        return back()->with('error', "Gagal! Stok fisik '{$nama}' tidak mencukupi (Sisa stok: {$sisa}).");
+            if ($request->action === 'setuju') {
+                if ($locked->items && $locked->items->count() > 0) {
+                    // MULTI-ITEM: KUNCI & VALIDASI STOK TIAP ITEM
+                    $plan = [];
+                    foreach ($locked->items as $detail) {
+                        $qtyApprove = $detail->jumlah_disetujui !== null ? (int) $detail->jumlah_disetujui : (int) $detail->jumlah_diminta;
+                        if ($qtyApprove <= 0) {
+                            continue;
+                        }
+                        $pers = Persediaan::whereKey($detail->persediaan_id)->lockForUpdate()->first();
+                        if (!$pers || $pers->jumlah < $qtyApprove) {
+                            $sisa = $pers->jumlah ?? 0;
+                            $nama = $pers->nama_barang ?? $detail->nama_barang;
+                            return "Gagal! Stok fisik '{$nama}' tidak mencukupi (Sisa stok: {$sisa}).";
+                        }
+                        $plan[] = ['persediaan' => $pers, 'qty' => $qtyApprove];
                     }
-                }
 
-                $permintaan->update([
-                    'status' => 'disetujui',
-                    'approved_by_kasubag_id' => Auth::id(),
-                    'tanggal_penerimaan' => $request->tanggal_penerimaan,
-                ]);
+                    $locked->update([
+                        'status' => 'disetujui',
+                        'approved_by_kasubag_id' => Auth::id(),
+                        'tanggal_penerimaan' => $request->tanggal_penerimaan,
+                    ]);
 
-                // POTONG STOK (FIFO) & CATAT TRANSAKSI KELUAR UNTUK TIAP ITEM
-                foreach ($permintaan->items as $detail) {
-                    $qtyApprove = $detail->jumlah_disetujui !== null ? (int) $detail->jumlah_disetujui : (int) $detail->jumlah_diminta;
-                    if ($qtyApprove <= 0) {
-                        continue;
-                    }
-                    $pers = $detail->persediaan ?? Persediaan::find($detail->persediaan_id);
-                    if ($pers) {
+                    foreach ($plan as $row) {
+                        $pers = $row['persediaan'];
+                        $qtyApprove = $row['qty'];
                         $fifo = \App\Services\PersediaanBatchService::deductFifo($pers, $qtyApprove);
 
                         $trxKeluar = new TransaksiKeluarPersediaan([
@@ -476,30 +502,27 @@ class KasubagController extends Controller
                             'batch_alokasi' => $fifo['alokasi'],
                             'satuan'        => $pers->satuan,
                             'user_id'       => Auth::id(),
-                            'keterangan'    => 'Disetujui otomatis dari Permintaan Pegawai: ' . ($permintaan->user->name ?? 'Pegawai')
+                            'keterangan'    => 'Disetujui otomatis dari Permintaan Pegawai: ' . ($locked->user->name ?? 'Pegawai')
                         ]);
                         $trxKeluar->preserveExplicitTotal = true;
                         $trxKeluar->save();
                     }
-                }
-            } else {
-                // ==========================================
-                // SINGLE-ITEM FALLBACK
-                // ==========================================
-                $persediaan = Persediaan::find($permintaan->persediaan_id);
-                
-                if (!$persediaan || $persediaan->jumlah < $permintaan->jumlah_disetujui) {
-                    return back()->with('error', 'Gagal! Stok fisik persediaan saat ini tidak mencukupi untuk memenuhi jumlah yang disetujui (Sisa stok: ' . ($persediaan->jumlah ?? 0) . ' unit).');
-                }
+                } else {
+                    // SINGLE-ITEM FALLBACK
+                    $persediaan = Persediaan::whereKey($locked->persediaan_id)->lockForUpdate()->first();
+                    $qtyApprove = (int) ($locked->jumlah_disetujui ?? $locked->jumlah_diminta);
 
-                $permintaan->update([
-                    'status' => 'disetujui',
-                    'approved_by_kasubag_id' => Auth::id(),
-                    'tanggal_penerimaan' => $request->tanggal_penerimaan,
-                ]);
+                    if (!$persediaan || $persediaan->jumlah < $qtyApprove) {
+                        return 'Gagal! Stok fisik persediaan saat ini tidak mencukupi untuk memenuhi jumlah yang disetujui (Sisa stok: ' . ($persediaan->jumlah ?? 0) . ' unit).';
+                    }
 
-                if ($persediaan) {
-                    $fifo = \App\Services\PersediaanBatchService::deductFifo($persediaan, (int) $permintaan->jumlah_disetujui);
+                    $locked->update([
+                        'status' => 'disetujui',
+                        'approved_by_kasubag_id' => Auth::id(),
+                        'tanggal_penerimaan' => $request->tanggal_penerimaan,
+                    ]);
+
+                    $fifo = \App\Services\PersediaanBatchService::deductFifo($persediaan, $qtyApprove);
 
                     $trxKeluar = new TransaksiKeluarPersediaan([
                         'persediaan_id' => $persediaan->id,
@@ -508,24 +531,29 @@ class KasubagController extends Controller
                         'kategori'      => $persediaan->kategori,
                         'kode_barang'   => $persediaan->kode_barang,
                         'nama_barang'   => $persediaan->nama_barang,
-                        'jumlah_keluar' => $permintaan->jumlah_disetujui,
+                        'jumlah_keluar' => $qtyApprove,
                         'harga'         => $fifo['harga_satuan'],
                         'total'         => $fifo['total_nilai'],
                         'batch_alokasi' => $fifo['alokasi'],
                         'satuan'        => $persediaan->satuan,
                         'user_id'       => Auth::id(),
-                        'keterangan'    => 'Disetujui otomatis dari Permintaan Pegawai: ' . ($permintaan->user->name ?? 'Pegawai')
+                        'keterangan'    => 'Disetujui otomatis dari Permintaan Pegawai: ' . ($locked->user->name ?? 'Pegawai')
                     ]);
                     $trxKeluar->preserveExplicitTotal = true;
                     $trxKeluar->save();
                 }
+            } else {
+                $locked->update([
+                    'status' => 'ditolak',
+                    'approved_by_kasubag_id' => Auth::id(),
+                ]);
             }
 
-        } else {
-            $permintaan->update([
-                'status' => 'ditolak',
-                'approved_by_kasubag_id' => Auth::id(),
-            ]);
+            return null;
+        });
+
+        if ($error !== null) {
+            return back()->with('error', $error);
         }
 
         return redirect()->route('kasubag.persetujuan-permintaan-persediaan')

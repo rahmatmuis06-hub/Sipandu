@@ -59,6 +59,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/profile/signature', [AuthController::class, 'updateSignature'])->name('profile.signature');
     Route::post('/password/change', [AuthController::class, 'changePassword'])->name('password.change');
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::get('/api/sync/status-signature', [\App\Http\Controllers\SyncStatusController::class, 'signature'])->name('sync.status-signature');
     // ──────────────────────────────────────────────────────────────────
     // SUPER ADMIN – akses penuh ke semua fitur
     // ──────────────────────────────────────────────────────────────────

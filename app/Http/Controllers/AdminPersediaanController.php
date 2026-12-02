@@ -462,12 +462,6 @@ class AdminPersediaanController extends Controller
         $this->ensureBarangLainnyaTable();
         BarangLainnyaUnitService::syncAllUnindexed();
 
-        $pinjam = PeminjamanBarangLainnya::findOrFail($id);
-
-        if ($pinjam->status !== 'pending') {
-            return back()->with('error', 'Status peminjaman sudah tidak dapat diubah.');
-        }
-
         $request->validate([
             'unit_ids'      => 'nullable|array',
             'unit_ids.*'    => 'integer',
@@ -478,16 +472,25 @@ class AdminPersediaanController extends Controller
         ]);
 
         try {
-            $requestedUnitIds = (array) $request->input('unit_ids', []);
-            BarangLainnyaUnitService::assignUnitsOnApproval(
-                $pinjam,
-                $requestedUnitIds,
-                Auth::id(),
-                $request->input('catatan_admin'),
-                (array) $request->input('unit_codes', []),
-                $request->input('new_kode_unit')
-            );
-            $pinjam->refresh();
+            $pinjam = DB::transaction(function () use ($request, $id) {
+                $locked = PeminjamanBarangLainnya::whereKey($id)->lockForUpdate()->firstOrFail();
+
+                if ($locked->status !== 'pending') {
+                    throw new \RuntimeException('Status peminjaman sudah diproses sebelumnya (' . $locked->status . ').');
+                }
+
+                $requestedUnitIds = (array) $request->input('unit_ids', []);
+                BarangLainnyaUnitService::assignUnitsOnApproval(
+                    $locked,
+                    $requestedUnitIds,
+                    Auth::id(),
+                    $request->input('catatan_admin'),
+                    (array) $request->input('unit_codes', []),
+                    $request->input('new_kode_unit')
+                );
+
+                return $locked->fresh(['user']);
+            });
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -503,14 +506,27 @@ class AdminPersediaanController extends Controller
     {
         $this->ensureBarangLainnyaTable();
 
-        $pinjam = PeminjamanBarangLainnya::findOrFail($id);
-        $pinjam->update([
-            'status'        => 'ditolak',
-            'catatan_admin' => $request->input('catatan_admin', 'Permintaan peminjaman ditolak oleh admin.'),
-            'approved_by'   => Auth::id(),
-        ]);
+        $result = DB::transaction(function () use ($request, $id) {
+            $pinjam = PeminjamanBarangLainnya::whereKey($id)->lockForUpdate()->firstOrFail();
 
-        return back()->with('success', "Peminjaman barang '{$pinjam->nama_barang}' berhasil ditolak.");
+            if ($pinjam->status !== 'pending') {
+                return ['error' => 'Status peminjaman sudah diproses sebelumnya (' . $pinjam->status . ').'];
+            }
+
+            $pinjam->update([
+                'status'        => 'ditolak',
+                'catatan_admin' => $request->input('catatan_admin', 'Permintaan peminjaman ditolak oleh admin.'),
+                'approved_by'   => Auth::id(),
+            ]);
+
+            return ['pinjam' => $pinjam];
+        });
+
+        if (isset($result['error'])) {
+            return back()->with('error', $result['error']);
+        }
+
+        return back()->with('success', "Peminjaman barang '{$result['pinjam']->nama_barang}' berhasil ditolak.");
     }
 
     /**
@@ -521,20 +537,29 @@ class AdminPersediaanController extends Controller
         $this->ensureBarangLainnyaTable();
         BarangLainnyaUnitService::syncAllUnindexed();
 
-        $pinjam = PeminjamanBarangLainnya::findOrFail($id);
+        $result = DB::transaction(function () use ($id) {
+            $pinjam = PeminjamanBarangLainnya::whereKey($id)->lockForUpdate()->firstOrFail();
 
-        if ($pinjam->status === 'disetujui' || $pinjam->status === 'proses_pengembalian') {
+            if (!in_array($pinjam->status, ['disetujui', 'proses_pengembalian'], true)) {
+                return ['error' => 'Status peminjaman belum disetujui atau sudah selesai (' . $pinjam->status . ').'];
+            }
+
             BarangLainnyaUnitService::releaseUnitsOnReturn($pinjam, 'lengkap');
 
             $pinjam->update([
                 'status' => 'dikembalikan',
             ]);
 
-            $unitInfo = $pinjam->kode_unit ? " (Kode Unit: {$pinjam->kode_unit})" : '';
-            return back()->with('success', "Barang '{$pinjam->nama_barang}'{$unitInfo} telah dikembalikan dan status unit diperbarui!");
+            return ['pinjam' => $pinjam];
+        });
+
+        if (isset($result['error'])) {
+            return back()->with('error', $result['error']);
         }
 
-        return back()->with('error', 'Status peminjaman belum disetujui atau sudah selesai.');
+        $pinjam = $result['pinjam'];
+        $unitInfo = $pinjam->kode_unit ? " (Kode Unit: {$pinjam->kode_unit})" : '';
+        return back()->with('success', "Barang '{$pinjam->nama_barang}'{$unitInfo} telah dikembalikan dan status unit diperbarui!");
     }
 
     /**
@@ -596,32 +621,44 @@ class AdminPersediaanController extends Controller
         $this->ensureBarangLainnyaTable();
         BarangLainnyaUnitService::syncAllUnindexed();
 
-        $pengembalian = PengembalianBarangLainnya::findOrFail($id);
-
         $request->validate([
             'status_verifikasi' => 'required|in:diterima,ditolak',
             'komentar_admin'    => 'nullable|string'
         ]);
 
-        $pengembalian->update([
-            'status_verifikasi'    => $request->status_verifikasi,
-            'komentar_admin'       => $request->komentar_admin,
-            'verified_by_admin_id' => Auth::id(),
-            'verified_at'          => now()
-        ]);
+        $error = DB::transaction(function () use ($request, $id) {
+            $pengembalian = PengembalianBarangLainnya::whereKey($id)->lockForUpdate()->firstOrFail();
 
-        if ($request->status_verifikasi === 'diterima') {
-            $pinjam = $pengembalian->peminjamanBarangLainnya;
-            if ($pinjam) {
-                $pinjam->update(['status' => 'dikembalikan']);
-                BarangLainnyaUnitService::releaseUnitsOnReturn(
-                    $pinjam,
-                    $pengembalian->status_pengembalian ?? 'lengkap'
-                );
+            if ($pengembalian->status_verifikasi !== 'pending') {
+                return 'Pengembalian barang lainnya ini sudah diverifikasi sebelumnya (' . $pengembalian->status_verifikasi . ').';
             }
-        } else {
-            // Jika ditolak, kembalikan status ke disetujui agar pegawai bisa merevisi
-            $pengembalian->peminjamanBarangLainnya?->update(['status' => 'disetujui']);
+
+            $pengembalian->update([
+                'status_verifikasi'    => $request->status_verifikasi,
+                'komentar_admin'       => $request->komentar_admin,
+                'verified_by_admin_id' => Auth::id(),
+                'verified_at'          => now()
+            ]);
+
+            if ($request->status_verifikasi === 'diterima') {
+                $pinjam = $pengembalian->peminjamanBarangLainnya()->lockForUpdate()->first();
+                if ($pinjam) {
+                    $pinjam->update(['status' => 'dikembalikan']);
+                    BarangLainnyaUnitService::releaseUnitsOnReturn(
+                        $pinjam,
+                        $pengembalian->status_pengembalian ?? 'lengkap'
+                    );
+                }
+            } else {
+                // Jika ditolak, kembalikan status ke disetujui agar pegawai bisa merevisi
+                $pengembalian->peminjamanBarangLainnya()->lockForUpdate()->first()?->update(['status' => 'disetujui']);
+            }
+
+            return null;
+        });
+
+        if ($error !== null) {
+            return back()->with('error', $error);
         }
 
         return back()->with('success', 'Verifikasi pengembalian barang lainnya berhasil disimpan!');
@@ -1549,18 +1586,22 @@ class AdminPersediaanController extends Controller
 
     public function reviewPermintaan(Request $request, $id)
     {
-        $permintaan = PermintaanPersediaan::with(['items.persediaan', 'persediaan'])->findOrFail($id);
-
-        // Pastikan hanya permintaan berstatus pending yang bisa direview admin
-        if (!in_array($permintaan->status, ['pending'])) {
-            return redirect()->route('adminpersediaan.permintaan-persediaan')
-                ->with('error', 'Permintaan sudah diproses sebelumnya!');
-        }
-
         try {
-            if ($request->action === 'teruskan' || $request->action === 'setuju') {
-                DB::beginTransaction();
+            DB::beginTransaction();
 
+            $permintaan = PermintaanPersediaan::with(['items.persediaan', 'persediaan'])
+                ->whereKey($id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // Pastikan hanya permintaan berstatus pending yang bisa direview admin (dicek di dalam lock atomik)
+            if (!in_array($permintaan->status, ['pending'], true)) {
+                DB::rollBack();
+                return redirect()->route('adminpersediaan.permintaan-persediaan')
+                    ->with('error', 'Permintaan sudah diproses sebelumnya (status saat ini: ' . $permintaan->status . ')!');
+            }
+
+            if ($request->action === 'teruskan' || $request->action === 'setuju') {
                 if ($permintaan->items && $permintaan->items->count() > 0) {
                     $itemsDisetujui = $request->input('items_disetujui', []);
 
@@ -1584,9 +1625,11 @@ class AdminPersediaanController extends Controller
                                 ->with('error', "Jumlah disetujui untuk '{$detail->nama_barang}' tidak boleh kurang dari 0.");
                         }
 
-                        $pers = $detail->persediaan ?? Persediaan::find($detail->persediaan_id);
+                        $pers = $detail->persediaan_id
+                            ? Persediaan::whereKey($detail->persediaan_id)->lockForUpdate()->first()
+                            : null;
                         if (!$pers && $detail->kode_barang) {
-                            $pers = Persediaan::where('kode_barang', $detail->kode_barang)->first();
+                            $pers = Persediaan::where('kode_barang', $detail->kode_barang)->lockForUpdate()->first();
                         }
 
                         if ($qty > 0 && $pers && $pers->jumlah < $qty) {
@@ -1665,12 +1708,11 @@ class AdminPersediaanController extends Controller
                 }
 
                 // Fallback data lama tanpa detail_permintaan_persediaan
-                $persediaan = $permintaan->persediaan;
-                if (!$persediaan && $permintaan->persediaan_id) {
-                    $persediaan = Persediaan::find($permintaan->persediaan_id);
-                }
+                $persediaan = $permintaan->persediaan_id
+                    ? Persediaan::whereKey($permintaan->persediaan_id)->lockForUpdate()->first()
+                    : null;
                 if (!$persediaan && $permintaan->kode_barang) {
-                    $persediaan = Persediaan::where('kode_barang', $permintaan->kode_barang)->first();
+                    $persediaan = Persediaan::where('kode_barang', $permintaan->kode_barang)->lockForUpdate()->first();
                 }
 
                 $maxStok = $persediaan ? (int)$persediaan->jumlah : 999999;
@@ -1748,10 +1790,12 @@ class AdminPersediaanController extends Controller
                 }
 
                 $permintaan->update($updateData);
+                DB::commit();
                 return redirect()->route('adminpersediaan.permintaan-persediaan')
                     ->with('success', 'Permintaan persediaan berhasil ditolak!');
             }
 
+            DB::rollBack();
             return redirect()->route('adminpersediaan.permintaan-persediaan')
                 ->with('error', 'Aksi tidak valid.');
 

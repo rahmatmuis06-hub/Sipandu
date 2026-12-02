@@ -1221,31 +1221,41 @@ class AdminAsettetapController extends Controller
     public function reviewPeminjaman(Request $request, $id)
     {
         try {
-            $peminjaman = PeminjamanBarang::findOrFail($id);
+            $result = DB::transaction(function () use ($request, $id) {
+                $peminjaman = PeminjamanBarang::whereKey($id)->lockForUpdate()->firstOrFail();
 
-            if ($request->action == 'teruskan' || $request->action == 'setuju') {
-                // Diteruskan ke Kasubag untuk persetujuan
-                $peminjaman->status = 'diteruskan_kasubag';
-                $peminjaman->reviewed_by_adminasettetap_id = auth()->id();
-                $peminjaman->diteruskan_ke_kasubag_date = now();
-                $peminjaman->save();
+                if (!in_array($peminjaman->status, ['pending', 'dalam_review'], true)) {
+                    return ['error' => 'Peminjaman barang sudah diproses sebelumnya (status saat ini: ' . $peminjaman->status . ').'];
+                }
 
-                $pesan = 'Peminjaman barang berhasil diteruskan ke Kasubag untuk persetujuan.';
-            } elseif ($request->action == 'tolak') {
-                $peminjaman->status = 'ditolak';
-                $peminjaman->reviewed_by_adminasettetap_id = auth()->id();
-                $peminjaman->komentar = $request->komentar;
-                $peminjaman->save();
+                if ($request->action == 'teruskan' || $request->action == 'setuju') {
+                    // Diteruskan ke Kasubag untuk persetujuan
+                    $peminjaman->status = 'diteruskan_kasubag';
+                    $peminjaman->reviewed_by_adminasettetap_id = auth()->id();
+                    $peminjaman->diteruskan_ke_kasubag_date = now();
+                    $peminjaman->save();
 
-                $pesan = 'Peminjaman berhasil ditolak.';
-            } else {
-                return back()->with('error', 'Aksi tidak valid.');
+                    return ['success' => 'Peminjaman barang berhasil diteruskan ke Kasubag untuk persetujuan.'];
+                } elseif ($request->action == 'tolak') {
+                    $peminjaman->status = 'ditolak';
+                    $peminjaman->reviewed_by_adminasettetap_id = auth()->id();
+                    $peminjaman->komentar = $request->komentar;
+                    $peminjaman->save();
+
+                    return ['success' => 'Peminjaman berhasil ditolak.'];
+                }
+
+                return ['error' => 'Aksi review tidak valid.'];
+            });
+
+            if (isset($result['error'])) {
+                return back()->with('error', $result['error']);
             }
 
-            return back()->with('success', $pesan);
+            return back()->with('success', $result['success']);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('Gagal review peminjaman barang: ' . $e->getMessage());
-            return back()->with('error', 'Gagal memproses peminjaman: ' . $e->getMessage());
+            return back()->with('error', 'Gagal memproses review peminjaman: ' . $e->getMessage());
         }
     }
 
@@ -1343,14 +1353,18 @@ class AdminAsettetapController extends Controller
 
     public function verifikasiPengembalianBarang(Request $request, $id)
     {
-        $pengembalian = PengembalianBarang::findOrFail($id);
-
         $request->validate([
             'status_verifikasi' => 'required|in:diterima,ditolak',
             'komentar_admin' => 'nullable|string'
         ]);
 
-        DB::transaction(function () use ($request, $pengembalian) {
+        $error = DB::transaction(function () use ($request, $id) {
+            $pengembalian = PengembalianBarang::whereKey($id)->lockForUpdate()->firstOrFail();
+
+            if ($pengembalian->status_verifikasi !== 'pending') {
+                return 'Pengembalian barang ini sudah diverifikasi sebelumnya (' . $pengembalian->status_verifikasi . ').';
+            }
+
             $pengembalian->update([
                 'status_verifikasi' => $request->status_verifikasi,
                 'komentar_admin' => $request->komentar_admin,
@@ -1358,9 +1372,9 @@ class AdminAsettetapController extends Controller
                 'verified_at' => now()
             ]);
 
-            $peminjaman = $pengembalian->peminjamanBarang()->with('items')->first();
+            $peminjaman = $pengembalian->peminjamanBarang()->with('items')->lockForUpdate()->first();
             if (!$peminjaman) {
-                return;
+                return null;
             }
 
             // Update status tabel peminjaman utama
@@ -1390,7 +1404,13 @@ class AdminAsettetapController extends Controller
                 // Jika ditolak, kembalikan status ke disetujui agar pegawai merevisi pengembalian
                 $peminjaman->update(['status' => 'disetujui']);
             }
+
+            return null;
         });
+
+        if ($error !== null) {
+            return back()->with('error', $error);
+        }
 
         return back()->with('success', 'Verifikasi pengembalian berhasil disimpan!');
     }
@@ -1483,22 +1503,33 @@ class AdminAsettetapController extends Controller
 
     public function reviewPeminjamanKendaraan(Request $request, $id)
     {
-        $peminjaman = PeminjamanKendaraan::findOrFail($id);
+        $result = DB::transaction(function () use ($request, $id) {
+            $peminjaman = PeminjamanKendaraan::whereKey($id)->lockForUpdate()->firstOrFail();
 
-        if ($request->action == 'teruskan') {
-            $peminjaman->status = 'diteruskan_kasubag';
-            $peminjaman->reviewed_by_adminasettetap_id = auth()->id();
-            $peminjaman->diteruskan_ke_kasubag_date = now();
-            $peminjaman->save();
-            $msg = 'Permintaan diteruskan ke Kasubag.';
-        } else {
+            if (!in_array($peminjaman->status, ['pending', 'dalam_review'], true)) {
+                return ['error' => 'Peminjaman kendaraan sudah diproses sebelumnya (status saat ini: ' . $peminjaman->status . ').'];
+            }
+
+            if ($request->action == 'teruskan') {
+                $peminjaman->status = 'diteruskan_kasubag';
+                $peminjaman->reviewed_by_adminasettetap_id = auth()->id();
+                $peminjaman->diteruskan_ke_kasubag_date = now();
+                $peminjaman->save();
+                return ['success' => 'Permintaan diteruskan ke Kasubag.'];
+            }
+
             $peminjaman->status = 'ditolak';
+            $peminjaman->reviewed_by_adminasettetap_id = auth()->id();
             $peminjaman->komentar = $request->komentar;
             $peminjaman->save();
-            $msg = 'Permintaan ditolak.';
+            return ['success' => 'Permintaan ditolak.'];
+        });
+
+        if (isset($result['error'])) {
+            return back()->with('error', $result['error']);
         }
 
-        return back()->with('success', $msg);
+        return back()->with('success', $result['success']);
     }
 
     public function uploadBastKendaraan(Request $request, $id)
@@ -1627,14 +1658,18 @@ class AdminAsettetapController extends Controller
 
     public function verifikasiPengembalianKendaraan(Request $request, $id)
     {
-        $pengembalian = PengembalianKendaraan::findOrFail($id);
-
         $request->validate([
             'status_verifikasi' => 'required|in:diterima,ditolak',
             'komentar_admin' => 'nullable|string'
         ]);
 
-        DB::transaction(function () use ($request, $pengembalian) {
+        $error = DB::transaction(function () use ($request, $id) {
+            $pengembalian = PengembalianKendaraan::whereKey($id)->lockForUpdate()->firstOrFail();
+
+            if ($pengembalian->status_verifikasi !== 'pending') {
+                return 'Pengembalian kendaraan ini sudah diverifikasi sebelumnya (' . $pengembalian->status_verifikasi . ').';
+            }
+
             $pengembalian->update([
                 'status_verifikasi' => $request->status_verifikasi,
                 'komentar_admin' => $request->komentar_admin,
@@ -1642,9 +1677,9 @@ class AdminAsettetapController extends Controller
                 'verified_at' => now()
             ]);
 
-            $peminjaman = $pengembalian->peminjamanKendaraan;
+            $peminjaman = $pengembalian->peminjamanKendaraan()->lockForUpdate()->first();
             if (!$peminjaman) {
-                return;
+                return null;
             }
 
             if ($request->status_verifikasi === 'diterima') {
@@ -1659,7 +1694,13 @@ class AdminAsettetapController extends Controller
                 // Jika ditolak, kembalikan status ke disetujui agar pegawai merevisi pengembalian
                 $peminjaman->update(['status' => 'disetujui']);
             }
+
+            return null;
         });
+
+        if ($error !== null) {
+            return back()->with('error', $error);
+        }
 
         return back()->with('success', 'Verifikasi pengembalian kendaraan berhasil disimpan!');
     }

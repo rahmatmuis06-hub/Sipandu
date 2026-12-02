@@ -775,17 +775,33 @@ class AdminSarprasController extends Controller
                 'komentar' => 'nullable|string|max:1000'
             ]);
 
-            $peminjaman->update([
-                'status' => 'diteruskan_kasubag',
-                'reviewed_by_admin_id' => $adminId,
-                'diteruskan_ke_kasubag_date' => now(),
-                'komentar' => $request->komentar
-            ]);
+            $result = DB::transaction(function () use ($request, $peminjaman, $adminId) {
+                $locked = PeminjamanGedung::whereKey($peminjaman->id)->lockForUpdate()->firstOrFail();
+
+                if (!in_array($locked->status, ['pending', 'dalam_review'], true)) {
+                    return [
+                        'ok' => false,
+                        'message' => 'Peminjaman sudah diproses sebelumnya (status saat ini: ' . $locked->status . ').',
+                    ];
+                }
+
+                $locked->update([
+                    'status' => 'diteruskan_kasubag',
+                    'reviewed_by_admin_id' => $adminId,
+                    'diteruskan_ke_kasubag_date' => now(),
+                    'komentar' => $request->komentar
+                ]);
+
+                return [
+                    'ok' => true,
+                    'message' => 'Peminjaman berhasil diteruskan ke Kasubag!',
+                ];
+            });
 
             return response()->json([
-                'success' => true,
-                'message' => 'Peminjaman berhasil diteruskan ke Kasubag!'
-            ]);
+                'success' => $result['ok'],
+                'message' => $result['message']
+            ], $result['ok'] ? 200 : 400);
         } catch (\Exception $e) {
             \Log::error('Forward Error: ' . $e->getMessage(), [
                 'trace' => $e->getTraceAsString(),
@@ -813,16 +829,32 @@ class AdminSarprasController extends Controller
 
             $adminId = auth()->id();
 
-            $peminjaman->update([
-                'status' => 'ditolak',
-                'reviewed_by_admin_id' => $adminId,
-                'komentar' => $request->komentar
-            ]);
+            $result = DB::transaction(function () use ($request, $peminjaman, $adminId) {
+                $locked = PeminjamanGedung::whereKey($peminjaman->id)->lockForUpdate()->firstOrFail();
+
+                if (!in_array($locked->status, ['pending', 'dalam_review'], true)) {
+                    return [
+                        'ok' => false,
+                        'message' => 'Peminjaman sudah diproses sebelumnya (status saat ini: ' . $locked->status . ').',
+                    ];
+                }
+
+                $locked->update([
+                    'status' => 'ditolak',
+                    'reviewed_by_admin_id' => $adminId,
+                    'komentar' => $request->komentar
+                ]);
+
+                return [
+                    'ok' => true,
+                    'message' => 'Peminjaman berhasil ditolak!',
+                ];
+            });
 
             return response()->json([
-                'success' => true,
-                'message' => 'Peminjaman berhasil ditolak!'
-            ]);
+                'success' => $result['ok'],
+                'message' => $result['message']
+            ], $result['ok'] ? 200 : 400);
         } catch (\Exception $e) {
             \Log::error('Reject Error: ' . $e->getMessage());
             return response()->json([

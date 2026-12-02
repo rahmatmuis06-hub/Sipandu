@@ -1084,6 +1084,230 @@
         sidebar.classList.toggle('mobile-open');
         overlay.classList.toggle('active');
     }
+
+    // ──────────────────────────────────────────────────────────────────────
+    // SIPANDU: Proteksi Anti-Klik-Ganda / Jaringan Lambat & Auto-Sync Status
+    // ──────────────────────────────────────────────────────────────────────
+    (function () {
+        if (window.__SIPANDU_SYNC_GUARD_INIT__) return;
+        window.__SIPANDU_SYNC_GUARD_INIT__ = true;
+
+        function generateToken() {
+            if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                return window.crypto.randomUUID();
+            }
+            return 'tok-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12);
+        }
+
+        function isExcludedForm(form) {
+            const method = (form.getAttribute('method') || 'GET').toUpperCase();
+            if (method === 'GET') return true;
+            if ((form.getAttribute('target') || '').toLowerCase() === '_blank') return true;
+            const action = (form.getAttribute('action') || '').toLowerCase();
+            return action.includes('/logout') || action.includes('/login');
+        }
+
+        function attachSubmissionToken(form) {
+            if (isExcludedForm(form)) return;
+            let input = form.querySelector('input[name="_submission_token"]');
+            if (!input) {
+                input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = '_submission_token';
+                form.appendChild(input);
+            }
+            if (!input.value) {
+                input.value = generateToken();
+            }
+        }
+
+        function scanForms() {
+            document.querySelectorAll('form').forEach(attachSubmissionToken);
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', scanForms);
+        } else {
+            scanForms();
+        }
+
+        // Tangani form yang muncul dinamis di dalam modal
+        if (typeof MutationObserver !== 'undefined') {
+            const obs = new MutationObserver(() => scanForms());
+            obs.observe(document.documentElement, { childList: true, subtree: true });
+        }
+
+        // Kunci tombol submit agar klik berulang / jaringan lambat tidak mengirim data 2x
+        document.addEventListener('submit', function (e) {
+            const form = e.target;
+            if (!(form instanceof HTMLFormElement) || isExcludedForm(form)) return;
+            if (e.defaultPrevented) return;
+
+            attachSubmissionToken(form);
+
+            if (form.dataset.sipanduSubmitting === '1') {
+                e.preventDefault();
+                return;
+            }
+            form.dataset.sipanduSubmitting = '1';
+
+            const submitter = e.submitter;
+            // Jika tombol submit punya atribut name/value (misal name="action" value="setuju"),
+            // simpan nilainya pada hidden input sebelum tombol di-disable agar tetap terkirim ke server.
+            if (submitter && submitter.name && !form.querySelector('input[data-sipandu-submitter="1"]')) {
+                const hidden = document.createElement('input');
+                hidden.type = 'hidden';
+                hidden.name = submitter.name;
+                hidden.value = submitter.value || '';
+                hidden.setAttribute('data-sipandu-submitter', '1');
+                form.appendChild(hidden);
+            }
+
+            const buttons = form.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]');
+            buttons.forEach((btn) => {
+                btn.dataset.origHtml = btn.tagName === 'INPUT' ? btn.value : btn.innerHTML;
+                btn.disabled = true;
+                btn.style.opacity = '0.7';
+                btn.style.cursor = 'wait';
+                if (submitter && btn === submitter) {
+                    if (btn.tagName === 'INPUT') {
+                        btn.value = 'Memproses...';
+                    } else {
+                        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Memproses...';
+                    }
+                }
+            });
+        }, false);
+
+        // Proteksi AJAX fetch() mutating (misal tombol Setujui/Teruskan/Tolak berbasis fetch)
+        if (typeof window.fetch === 'function') {
+            const origFetch = window.fetch.bind(window);
+            const inflightRequests = new Map();
+
+            window.fetch = function (resource, init) {
+                const urlStr = typeof resource === 'string' ? resource : (resource && resource.url ? resource.url : '');
+                const method = ((init && init.method) || (resource && resource.method) || 'GET').toUpperCase();
+                const isMutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+                const isSameOrigin = urlStr.startsWith('/') || urlStr.startsWith(window.location.origin);
+
+                if (!isMutating || !isSameOrigin || urlStr.includes('/logout') || urlStr.includes('/api/sync/')) {
+                    return origFetch(resource, init);
+                }
+
+                const key = method + '|' + urlStr;
+                if (inflightRequests.has(key)) {
+                    return inflightRequests.get(key);
+                }
+
+                const nextInit = Object.assign({}, init || {});
+                const headers = new Headers(nextInit.headers || {});
+                if (!headers.has('X-Idempotency-Key')) {
+                    headers.set('X-Idempotency-Key', generateToken());
+                }
+                nextInit.headers = headers;
+
+                const promise = origFetch(resource, nextInit).finally(() => {
+                    inflightRequests.delete(key);
+                });
+                inflightRequests.set(key, promise);
+                return promise;
+            };
+        }
+
+        // Anti-bfcache: reload bila pengguna menekan tombol Back browser agar status tidak usang
+        window.addEventListener('pageshow', function (event) {
+            if (event.persisted) {
+                window.location.reload();
+            }
+        });
+
+        // ── Live Auto-Sync Status (Pegawai, Admin & Kasubag) ──────────────
+        const syncEndpoint = {!! json_encode(route('sync.status-signature', [], false), JSON_UNESCAPED_SLASHES) !!};
+        const path = window.location.pathname || '';
+        const shouldAutoSync = /^\/(pegawai|adminpersediaan|adminasettetap|adminsarpras|kasubag)\//.test(path)
+            && !/\/(create|edit|pengaturan-akun)(\/|$)/.test(path);
+
+        if (!shouldAutoSync) return;
+
+        let baselineSignature = null;
+        let syncBannerShown = false;
+        let isChecking = false;
+
+        function isUserBusy() {
+            const active = document.activeElement;
+            if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) {
+                const type = (active.getAttribute('type') || '').toLowerCase();
+                if (!['button', 'submit', 'reset'].includes(type)) {
+                    return true;
+                }
+            }
+            // Cek modal yang sedang terbuka
+            const modals = document.querySelectorAll('.modal-overlay, .modal.show, [role="dialog"]');
+            for (const m of modals) {
+                const st = window.getComputedStyle(m);
+                if (st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0') {
+                    return true;
+                }
+            }
+            // Cek jika ada form yang sedang dalam proses submit
+            if (document.querySelector('form[data-sipandu-submitting="1"]')) {
+                return true;
+            }
+            return false;
+        }
+
+        function showSyncToast(autoReload) {
+            if (syncBannerShown) return;
+            syncBannerShown = true;
+
+            const box = document.createElement('div');
+            box.id = 'sipandu-live-sync-banner';
+            box.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:99999;background:#0F172A;color:#F8FAFC;padding:12px 16px;border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.28);display:flex;align-items:center;gap:12px;font-size:13px;font-weight:600;border:1px solid rgba(148,163,184,.3);max-width:360px;';
+
+            if (autoReload) {
+                box.innerHTML = '<span style="width:9px;height:9px;border-radius:50%;background:#10B981;display:inline-block;flex-shrink:0;"></span><span>Status terbaru terdeteksi, memperbarui tampilan...</span>';
+                document.body.appendChild(box);
+                setTimeout(() => window.location.reload(), 450);
+            } else {
+                box.innerHTML = '<span style="width:9px;height:9px;border-radius:50%;background:#38BDF8;display:inline-block;flex-shrink:0;"></span><span>Status data baru saja diperbarui.</span><button type="button" style="background:#2563EB;color:#fff;border:none;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">Muat Ulang</button>';
+                box.querySelector('button').addEventListener('click', () => window.location.reload());
+                document.body.appendChild(box);
+            }
+        }
+
+        async function checkStatusSync() {
+            if (isChecking || document.visibilityState !== 'visible' || navigator.onLine === false) return;
+            isChecking = true;
+            try {
+                const res = await window.fetch(syncEndpoint, {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    cache: 'no-store',
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!data || !data.signature) return;
+
+                if (baselineSignature === null) {
+                    baselineSignature = data.signature;
+                } else if (data.signature !== baselineSignature) {
+                    baselineSignature = data.signature;
+                    showSyncToast(!isUserBusy());
+                }
+            } catch (_) {
+                // Abaikan error sementara saat jaringan terputus; akan dicek ulang otomatis saat online
+            } finally {
+                isChecking = false;
+            }
+        }
+
+        checkStatusSync();
+        setInterval(checkStatusSync, 8000);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') checkStatusSync();
+        });
+        window.addEventListener('online', checkStatusSync);
+    })();
 </script>
 
 {{-- {{-- <div class="sidebar-footer"> --}}

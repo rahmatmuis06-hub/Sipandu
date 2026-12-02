@@ -30,6 +30,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ], true) ? "/{$role}/dashboard" : '/';
         });
 
+        $middleware->appendToGroup('web', \App\Http\Middleware\PreventDuplicateSubmission::class);
+
         $middleware->alias([
             'role' => \App\Http\Middleware\CheckRole::class,
             'checkrole' => \App\Http\Middleware\CheckRole::class
