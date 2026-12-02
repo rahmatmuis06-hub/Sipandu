@@ -16,6 +16,9 @@ class GedungSyncTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'adminsarpras', 'is_active' => true]);
 
+        // Bersihkan baris default hasil migrasi (Ruang SNT) agar skenario tabel gedung kosong benar-benar teruji
+        Gedung::query()->delete();
+
         FasilitasBeranda::create([
             'konten' => [
                 'name' => 'Aula Dulohupa BPMP',

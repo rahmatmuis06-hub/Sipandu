@@ -49,19 +49,52 @@ class PeminjamanKendaraanTest extends TestCase
         ]);
     }
 
-    public function test_cannot_loan_vehicle_for_today(): void
+    public function test_cannot_loan_vehicle_for_past_date_and_allows_today(): void
     {
         $pegawai = User::factory()->create(['role' => 'pegawai', 'is_active' => true]);
 
-        $response = $this->actingAs($pegawai)->post(route('pegawai.peminjaman-kendaraan.store'), [
-            'kode_barang' => 'KND-001',
+        AssetTetap::create([
+            'nama_barang' => 'Toyota Rush',
+            'kode_barang' => 'KND-009',
+            'nup' => '009',
+            'merek' => 'Toyota',
+            'kategori' => 'Kendaraan',
+            'status' => 'Tersedia',
+            'jumlah' => 1,
+            'tanggal_input' => now()->format('Y-m-d'),
+            'tanggal_perolehan' => now()->format('Y-m-d'),
+            'nilai_perolehan' => 250000000,
+            'kondisi' => 'baik',
+            'lokasi' => 'Garasi',
+        ]);
+
+        // Tanggal kemarin wajib ditolak (after_or_equal:today)
+        $pastResponse = $this->actingAs($pegawai)->post(route('pegawai.peminjaman-kendaraan.store'), [
+            'kode_barang' => 'KND-009',
+            'nup' => '009',
+            'jumlah' => 1,
+            'tanggal_peminjaman' => now()->subDay()->format('Y-m-d'),
+            'tanggal_pengembalian' => now()->addDay()->format('Y-m-d'),
+            'deskripsi_peruntukan' => 'Tanggal mundur tidak valid',
+        ]);
+        $pastResponse->assertSessionHasErrors('tanggal_peminjaman');
+
+        // Tanggal hari ini diizinkan (after_or_equal:today)
+        $todayResponse = $this->actingAs($pegawai)->post(route('pegawai.peminjaman-kendaraan.store'), [
+            'kode_barang' => 'KND-009',
+            'nup' => '009',
             'jumlah' => 1,
             'tanggal_peminjaman' => now()->format('Y-m-d'),
             'tanggal_pengembalian' => now()->addDay()->format('Y-m-d'),
-            'deskripsi_peruntukan' => 'Perjalanan mendesak',
+            'deskripsi_peruntukan' => 'Perjalanan mendesak hari ini',
         ]);
-
-        $response->assertSessionHasErrors('tanggal_peminjaman');
+        $todayResponse->assertSessionHas('success');
+        $this->assertDatabaseHas('peminjaman_kendaraan', [
+            'user_id' => $pegawai->id,
+            'kode_barang' => 'KND-009',
+            'nup' => '009',
+            'status' => 'pending',
+        ]);
     }
 
     public function test_vehicle_loan_submission_gracefully_succeeds_even_without_snapshot_columns(): void

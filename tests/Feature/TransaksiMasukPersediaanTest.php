@@ -80,11 +80,12 @@ class TransaksiMasukPersediaanTest extends TestCase
             $this->transaksiData(['jumlah_masuk' => 3])
         )->assertRedirect(route('adminpersediaan.transaksi-masuk'));
 
+        // Akumulasi nilai batch FIFO: (5 x 20.000) + (3 x 25.000) = 175.000
         $this->assertDatabaseHas('persediaan', [
             'kode_barang' => 'ATK-001',
             'jumlah' => 8,
             'harga_satuan' => 25000,
-            'harga_total' => 200000,
+            'harga_total' => 175000,
         ]);
     }
 

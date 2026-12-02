@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AjuanMutasi;
 use App\Models\AssetTetap;
+use App\Models\UnitKerja;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -15,19 +16,26 @@ class PrioritySecurityFixesTest extends TestCase
 
     public function test_public_registration_cannot_choose_a_privileged_role(): void
     {
+        $unitKerja = UnitKerja::create([
+            'nama_unit' => 'Subbagian Umum',
+            'lokasi' => 'Gedung Utama',
+        ]);
+
         $response = $this->post('/daftar', [
             'name' => 'Pengguna Publik',
             'nip' => 'NIP-SEC-001',
             'username' => 'publik_security_test',
-            'password' => 'rahasia-kuat',
-            'password_confirmation' => 'rahasia-kuat',
+            'password' => 'RahasiaKuat1',
+            'password_confirmation' => 'RahasiaKuat1',
+            'unit_kerja_id' => $unitKerja->id,
             'role' => 'superadmin',
         ]);
 
         $response->assertRedirect(route('login'));
         $this->assertDatabaseHas('users', [
             'username' => 'publik_security_test',
-            'role' => 'tamu',
+            'role' => 'pegawai',
+            'unit_kerja_id' => $unitKerja->id,
         ]);
         $this->assertDatabaseMissing('users', [
             'username' => 'publik_security_test',
@@ -35,12 +43,12 @@ class PrioritySecurityFixesTest extends TestCase
         ]);
     }
 
-    public function test_tamu_cannot_open_employee_mutation_feature(): void
+    public function test_non_pegawai_role_cannot_open_employee_mutation_feature(): void
     {
-        $tamu = User::factory()->create(['role' => 'tamu', 'is_active' => true]);
+        $nonPegawai = User::factory()->create(['role' => 'adminsarpras', 'is_active' => true]);
 
-        $this->actingAs($tamu)->get('/pegawai/ajuan-mutasi')->assertForbidden();
-        $this->actingAs($tamu)->get('/ajuan-mutasi')->assertNotFound();
+        $this->actingAs($nonPegawai)->get('/pegawai/ajuan-mutasi')->assertForbidden();
+        $this->actingAs($nonPegawai)->get('/ajuan-mutasi')->assertNotFound();
     }
 
     public function test_authenticated_user_is_redirected_from_login_to_their_dashboard(): void
