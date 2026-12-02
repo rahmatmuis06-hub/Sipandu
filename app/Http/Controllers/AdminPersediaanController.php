@@ -776,7 +776,7 @@ class AdminPersediaanController extends Controller
 
     public function create()
     {
-        return view('adminpersediian.form_persediaan');
+        return redirect()->route('adminpersediaan.data-persediaan');
     }
 
     public function store(Request $request)
@@ -852,14 +852,18 @@ class AdminPersediaanController extends Controller
             ->with('success', 'Data persediaan berhasil ditambahkan!');
     }
 
-    public function show(Persediaan $persediaan)
+    public function show(Request $request, Persediaan $persediaan)
     {
-        return view('adminpersediian.detail_persediaan', compact('persediaan'));
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json($persediaan);
+        }
+
+        return redirect()->route('adminpersediaan.data-persediaan', ['search' => $persediaan->kode_barang]);
     }
 
     public function edit(Persediaan $persediaan)
     {
-        return view('adminpersediian.form_persediaan', compact('persediaan'));
+        return redirect()->route('adminpersediaan.data-persediaan', ['search' => $persediaan->kode_barang]);
     }
 
     public function update(Request $request, Persediaan $persediaan)
@@ -1055,11 +1059,7 @@ class AdminPersediaanController extends Controller
     /** CREATE - Tampilkan form tambah */
     public function createTransaksiKeluar()
     {
-        $persediaan = Persediaan::select('kode_barang', 'nama_barang')
-            ->orderBy('kategori')
-            ->get();
-
-        return view('adminpersediian.form_transaksi_keluar', compact('persediaan'));
+        return redirect()->route('adminpersediaan.transaksi-keluar');
     }
 
     /** STORE - Simpan transaksi keluar */
@@ -1071,6 +1071,7 @@ class AdminPersediaanController extends Controller
             'kode_kategori' => 'nullable|string|max:20',
             'kode_barang' => 'nullable|string|max:50',
             'jumlah_keluar' => 'required|integer|min:1',
+            'keterangan' => 'nullable|string|max:500',
         ]);
 
         try {
@@ -1102,6 +1103,7 @@ class AdminPersediaanController extends Controller
                     'total'         => $fifo['total_nilai'],
                     'batch_alokasi' => $fifo['alokasi'],
                     'user_id'       => auth()->id(),
+                    'keterangan'    => $validated['keterangan'] ?? null,
                 ]);
                 $trxKeluar->preserveExplicitTotal = true;
                 $trxKeluar->save();
@@ -1170,14 +1172,7 @@ class AdminPersediaanController extends Controller
     /** EDIT - Form edit */
     public function editTransaksiKeluar(TransaksiKeluarPersediaan $transaksiKeluar)
     {
-        $persediaan = Persediaan::select('kode_barang', 'nama_barang')
-            ->orderBy('kategori')
-            ->get();
-
-        return view('adminpersediian.form_transaksi_keluar', [
-            'transaksi' => $transaksiKeluar,
-            'persediaan' => $persediaan
-        ]);
+        return redirect()->route('adminpersediaan.transaksi-keluar', ['search' => $transaksiKeluar->kode_barang]);
     }
 
     /** UPDATE - Update transaksi */    
@@ -1190,6 +1185,7 @@ class AdminPersediaanController extends Controller
             'kode_kategori' => 'nullable|string|max:20',
             'kode_barang' => 'nullable|string|max:50',
             'jumlah_keluar' => 'required|integer|min:1',
+            'keterangan' => 'nullable|string|max:500',
         ]);
 
         try {
@@ -1241,6 +1237,7 @@ class AdminPersediaanController extends Controller
                     'harga'         => $fifo['harga_satuan'],
                     'total'         => $fifo['total_nilai'],
                     'batch_alokasi' => $fifo['alokasi'],
+                    'keterangan'    => array_key_exists('keterangan', $validated) ? $validated['keterangan'] : $transaksiKeluar->keterangan,
                 ]);
                 $transaksiKeluar->preserveExplicitTotal = true;
                 $transaksiKeluar->save();
@@ -1332,7 +1329,7 @@ class AdminPersediaanController extends Controller
     /** CREATE - Tampilkan form tambah */
     public function createTransaksiMasuk()
     {
-        return view('adminpersediian.form_transaksi_masuk');
+        return redirect()->route('adminpersediaan.transaksi-masuk');
     }
 
     public function storeTransaksiMasuk(Request $request)
@@ -1381,15 +1378,19 @@ class AdminPersediaanController extends Controller
     }
 
     /** SHOW - Detail transaksi */
-    public function showTransaksiMasuk(TransaksiMasukPersediaan $transaksiMasuk)
+    public function showTransaksiMasuk(Request $request, TransaksiMasukPersediaan $transaksiMasuk)
     {
-        return view('adminpersediian.detail_transaksi_masuk', compact('transaksiMasuk'));
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json($transaksiMasuk);
+        }
+
+        return redirect()->route('adminpersediaan.transaksi-masuk', ['search' => $transaksiMasuk->kode_barang]);
     }
 
     /** EDIT - Form edit */
     public function editTransaksiMasuk(TransaksiMasukPersediaan $transaksiMasuk)
     {
-        return view('adminpersediian.form_transaksi_masuk', compact('transaksiMasuk'));
+        return redirect()->route('adminpersediaan.transaksi-masuk', ['search' => $transaksiMasuk->kode_barang]);
     }
 
     /** UPDATE - Update transaksi masuk */
@@ -1665,6 +1666,7 @@ class AdminPersediaanController extends Controller
 
                     $hasPersediaanIdCol = \Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'persediaan_id');
                     $hasBatchAlokasiCol = \Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'batch_alokasi');
+                    $hasKeteranganCol = \Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'keterangan');
 
                     foreach ($approvedPlan as $plan) {
                         $detail = $plan['detail'];
@@ -1696,6 +1698,9 @@ class AdminPersediaanController extends Controller
                             }
                             if ($hasBatchAlokasiCol) {
                                 $transaksiData['batch_alokasi'] = json_encode($fifo['alokasi']);
+                            }
+                            if ($hasKeteranganCol) {
+                                $transaksiData['keterangan'] = 'Disetujui otomatis dari Permintaan Pegawai: ' . ($permintaan->user->name ?? $permintaan->nama_lengkap ?? 'Pegawai');
                             }
 
                             DB::table('transaksi_keluar_persediaan')->insert($transaksiData);
@@ -1770,6 +1775,9 @@ class AdminPersediaanController extends Controller
                     }
                     if (\Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'batch_alokasi')) {
                         $transaksiData['batch_alokasi'] = json_encode($fifo['alokasi']);
+                    }
+                    if (\Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'keterangan')) {
+                        $transaksiData['keterangan'] = 'Disetujui otomatis dari Permintaan Pegawai: ' . ($permintaan->user->name ?? $permintaan->nama_lengkap ?? 'Pegawai');
                     }
 
                     DB::table('transaksi_keluar_persediaan')->insert($transaksiData);

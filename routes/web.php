@@ -487,7 +487,9 @@ Route::middleware('auth')->group(function () {
     // ──────────────────────────────────────────────────────────────────
     // ENDPOINT API INTEGRASI SISTEM ULT (UNIT LAYANAN TERPADU)
     // ──────────────────────────────────────────────────────────────────
-    Route::prefix('api/ult')->group(function () {
+    Route::prefix('api/ult')
+        ->middleware('role:adminsarpras,kasubag,superadmin')
+        ->group(function () {
         Route::get('/ketersediaan-gedung', [\App\Http\Controllers\Api\UltIntegrationController::class, 'ketersediaanGedung']);
         Route::get('/katalog-layanan', [\App\Http\Controllers\Api\UltIntegrationController::class, 'katalogLayanan']);
         Route::post('/permohonan-sarpras', [\App\Http\Controllers\Api\UltIntegrationController::class, 'storePermohonanSarpras']);

@@ -31,8 +31,6 @@ use App\Models\Kerusakan;
 use App\Models\PeminjamanGedung;
 
 // Models - Umum
-use App\Models\Pengaduan;
-use App\Models\SurveyKepuasan;
 use App\Models\User;
 
 class KepalaBPMPController extends Controller
@@ -522,21 +520,4 @@ class KepalaBPMPController extends Controller
     //     return round($totalScore / $totalSurvey, 1);
     // }
 
-    public function kelolaPengguna()
-    {
-        // Logika untuk kelola pengguna
-        return view('kepalabpmp.kelola_pengguna');
-    }
-
-    public function pengaturanSistem()
-    {
-        // Logika untuk pengaturan sistem
-        return view('kepalabpmp.pengaturan_sistem');
-    }
-
-    public function analitikDetail()
-    {
-        // Logika untuk analitik detail
-        return view('kepalabpmp.analitik_detail');
-    }
 }

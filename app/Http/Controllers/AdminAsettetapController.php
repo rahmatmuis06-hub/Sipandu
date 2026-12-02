@@ -314,15 +314,19 @@ class AdminAsettetapController extends Controller
     }
 
     // ========== SHOW (Detail) ==========
-    public function showDataAsetTetap(AssetTetap $aset)
+    public function showDataAsetTetap(Request $request, AssetTetap $aset)
     {
-        return view('adminasettetap.data_asettetap_show', compact('aset'));
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json($aset);
+        }
+
+        return redirect()->route('adminasettetap.data-aset-tetap', ['search' => $aset->kode_barang]);
     }
 
     // ========== EDIT ==========
     public function editDataAsetTetap(AssetTetap $aset)
     {
-        return view('adminasettetap.data_asettetap_edit', compact('aset'));
+        return redirect()->route('adminasettetap.data-aset-tetap', ['search' => $aset->kode_barang]);
     }
 
     // ========== UPDATE ==========
@@ -485,17 +489,21 @@ class AdminAsettetapController extends Controller
     // CRUD Transaksi Masuk
     public function createTransaksiMasuk()
     {
-        return view('adminasettetap.transaksi_masuk_create');
+        return redirect()->route('adminasettetap.transaksi-masuk');
     }
 
-    public function showTransaksiMasuk(TransaksiMasukAssetTetap $transaksi)
+    public function showTransaksiMasuk(Request $request, TransaksiMasukAssetTetap $transaksi)
     {
-        return view('adminasettetap.transaksi_masuk_show', compact('transaksi'));
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json($transaksi);
+        }
+
+        return redirect()->route('adminasettetap.transaksi-masuk', ['search' => $transaksi->kode_barang]);
     }
 
     public function editTransaksiMasuk(TransaksiMasukAssetTetap $transaksi)
     {
-        return view('adminasettetap.transaksi_masuk_edit', compact('transaksi'));
+        return redirect()->route('adminasettetap.transaksi-masuk', ['search' => $transaksi->kode_barang]);
     }
 
     // ========== SIMPAN TRANSAKSI MASUK & TAMBAH KE MASTER ASET ==========
@@ -1538,6 +1546,9 @@ class AdminAsettetapController extends Controller
         $peminjaman = PeminjamanKendaraan::findOrFail($id);
 
         if ($request->hasFile('surat_bast')) {
+            if ($peminjaman->surat_bast_path && \Illuminate\Support\Facades\Storage::disk('public')->exists($peminjaman->surat_bast_path)) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($peminjaman->surat_bast_path);
+            }
             $path = $request->file('surat_bast')->store('surat_peminjaman_kendaraan', 'public');
             $peminjaman->update(['surat_bast_path' => $path]);
         }
@@ -1769,41 +1780,6 @@ class AdminAsettetapController extends Controller
         return $pdf->stream('Surat_Pengembalian_' . $kodeBarang . '.pdf');
     }
 
-    // ========== LAPORAN PEMINJAMAN KENDARAAN ==========
-    public function laporanPeminjamanKendaraan(Request $request)
-    {
-        $query = PeminjamanKendaraan::with(['user'])
-            ->when($request->date_range, function ($q, $range) {
-                $dates = explode(' - ', $range);
-                if (count($dates) === 2) {
-                    $q->whereBetween('tanggal_peminjaman', [Carbon::parse($dates[0]), Carbon::parse($dates[1])]);
-                }
-            });
-
-        $laporanPeminjamanKendaraan = $query->get();
-        return view('adminasettetap.laporan_peminjaman_kendaraan', compact('laporanPeminjamanKendaraan'));
-    }
-
-    // ========== LAPORAN PENGEMBALIAN KENDARAAN ==========
-    public function laporanPengembalianKendaraan(Request $request)
-    {
-        $query = PengembalianKendaraan::with([
-            'peminjamanKendaraan',
-            'peminjamanKendaraan.user',
-            'user'
-        ])
-            ->when($request->date_range, function ($q, $range) {
-                $dates = explode(' - ', $range);
-                if (count($dates) === 2) {
-                    $q->whereBetween('tanggal_pengembalian_aktual', [Carbon::parse($dates[0]), Carbon::parse($dates[1])]);
-                }
-            })
-            ->when($request->status, fn($q, $s) => $q->where('status_pengembalian', $s));
-
-        $laporanPengembalianKendaraan = $query->get();
-        return view('adminasettetap.laporan_pengembalian_kendaraan', compact('laporanPengembalianKendaraan'));
-    }
-
     // ========== COMMON: Update Status (UPDATED) ==========
     public function updateStatus(Request $request, $id)
     {
@@ -1841,32 +1817,6 @@ class AdminAsettetapController extends Controller
 
 
     // ========== LAPORAN ==========
-    public function laporanPeminjamanBarang(Request $request)
-    {
-        $query = PeminjamanBarang::with(['user', 'items'])
-            ->when($request->date_range, function ($q, $range) {
-                $dates = explode(' - ', $range);
-                if (count($dates) === 2) {
-                    $q->whereBetween('tanggal_peminjaman', [Carbon::parse($dates[0]), Carbon::parse($dates[1])]);
-                }
-            });
-
-        $laporanPeminjamanBarang = $query->get();
-        return view('adminasettetap.laporan_peminjaman_barang', compact('laporanPeminjamanBarang'));
-    }
-
-    public function laporanTransaksiMasuk(Request $request)
-    {
-        $query = TransaksiMasukAssetTetap::with(['aset', 'pemasok'])
-            ->when($request->date_range, function ($q, $range) {
-                [$start, $end] = explode(' - ', $range);
-                $q->whereBetween('tanggal_transaksi', [Carbon::parse($start), Carbon::parse($end)]);
-            });
-
-        $laporanTransaksiMasuk = $query->get();
-        return view('adminasettetap.laporan_transaksimasuk', compact('laporanTransaksiMasuk'));
-    }
-
     public function laporanTransaksiKeluar(Request $request)
     {
         $query = TransaksiKeluarAssetTetap::with(['asetTetap', 'user']);
@@ -1899,22 +1849,7 @@ class AdminAsettetapController extends Controller
         ));
     }
 
-    public function laporanMutasiAsetTetap(Request $request)
-    {
-        $query = MutasiBarang::with(['barangAsal', 'barangTujuan'])
-            ->when($request->date_range, function ($q, $range) {
-                [$start, $end] = explode(' - ', $range);
-                $q->whereBetween('tanggal_mutasi', [Carbon::parse($start), Carbon::parse($end)]);
-            });
-
-        $laporanMutasiAsetTetap = $query->get();
-        return view('adminasettetap.laporan_mutasibarang', compact('laporanMutasiAsetTetap'));
-    }
-
-
-    // ========== PENGADUAN ==========
     //====landing page====//
-   //====landing page====//
     public function landingpage()
     {
         // 1. Total Item BMN (Gabungan Aset Tetap dan Master Barang Persediaan)

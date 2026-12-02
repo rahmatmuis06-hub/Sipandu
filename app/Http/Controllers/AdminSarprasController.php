@@ -1057,9 +1057,9 @@ class AdminSarprasController extends Controller
         ]);
 
         if ($request->hasFile('surat_bast')) {
-            // Hapus file lama jika admin mengunggah ulang
-            if ($peminjaman->surat_path && Storage::disk('public')->exists($peminjaman->surat_path)) {
-                Storage::disk('public')->delete($peminjaman->surat_path);
+            // Hapus file surat perjanjian lama jika admin mengunggah ulang (jangan hapus surat_path pengajuan peminjam)
+            if ($peminjaman->surat_perjanjian_path && Storage::disk('public')->exists($peminjaman->surat_perjanjian_path)) {
+                Storage::disk('public')->delete($peminjaman->surat_perjanjian_path);
             }
 
             $filename = 'SP_Sewa_Gedung_' . str_pad($peminjaman->id, 3, '0', STR_PAD_LEFT) . '_' . time() . '.pdf';

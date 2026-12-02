@@ -375,17 +375,33 @@ class PegawaiController extends Controller
 
     public function cancelPeminjaman($id)
     {
-        $peminjaman = \App\Models\PeminjamanBarang::where('id', $id)
-            ->where('user_id', \Illuminate\Support\Facades\Auth::id())
-            ->first();
+        $result = DB::transaction(function () use ($id) {
+            $peminjaman = \App\Models\PeminjamanBarang::where('id', $id)
+                ->where('user_id', \Illuminate\Support\Facades\Auth::id())
+                ->lockForUpdate()
+                ->first();
 
-        if ($peminjaman) {
+            if (!$peminjaman) {
+                return ['status' => 404, 'payload' => ['success' => false, 'message' => 'Data tidak ditemukan.']];
+            }
+
+            if ($peminjaman->status !== 'pending') {
+                return [
+                    'status' => 422,
+                    'payload' => [
+                        'success' => false,
+                        'message' => 'Peminjaman yang sudah diproses atau disetujui tidak dapat dibatalkan (status saat ini: ' . $peminjaman->status . ').',
+                    ],
+                ];
+            }
+
             $peminjaman->status = 'dibatalkan';
-            $peminjaman->save(); 
-            return response()->json(['success' => true, 'message' => 'Peminjaman berhasil dibatalkan.']);
-        }
+            $peminjaman->save();
 
-        return response()->json(['success' => false, 'message' => 'Data tidak ditemukan.'], 404);
+            return ['status' => 200, 'payload' => ['success' => true, 'message' => 'Peminjaman berhasil dibatalkan.']];
+        });
+
+        return response()->json($result['payload'], $result['status']);
     }
 
     /**
@@ -958,23 +974,6 @@ class PegawaiController extends Controller
     {
         $pegawai = Auth::user();
         return view('pegawai.pengaturan_akun', compact('pegawai'));
-    }
-
-    /**
-     * Update Profile
-     */
-    public function updateProfile(Request $request)
-    {
-        // $request->validate([ ... ]);
-    }
-
-    public function infoMutasi()
-    {
-        $mutasiBarang = \App\Models\MutasiBarang::with(['asetTetap', 'user'])
-            ->orderBy('tanggal_mutasi', 'desc')
-            ->paginate(10);
-
-        return view('pegawai.info_mutasibarang', compact('mutasiBarang'));
     }
 
     /**

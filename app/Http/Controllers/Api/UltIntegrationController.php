@@ -9,9 +9,29 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class UltIntegrationController extends Controller
 {
+    private const ACTIVE_STATUSES = [
+        'pending',
+        'dalam_review',
+        'diteruskan_kasubag',
+        'disetujui',
+        'disetujui_kasubag',
+    ];
+
+    private function hasScheduleConflict(int $gedungId, string $tanggalMulai, string $tanggalSelesai): bool
+    {
+        return PeminjamanGedung::where('gedung_id', $gedungId)
+            ->whereIn('status', self::ACTIVE_STATUSES)
+            ->where(function ($q) use ($tanggalMulai, $tanggalSelesai) {
+                $q->whereDate('tanggal_pinjam', '<=', $tanggalSelesai)
+                  ->whereDate('tanggal_kembali', '>=', $tanggalMulai);
+            })
+            ->exists();
+    }
+
     /**
      * Cek ketersediaan gedung & ruangan BPMP Gorontalo secara real-time untuk loket ULT.
      */
@@ -27,21 +47,10 @@ class UltIntegrationController extends Controller
         }
 
         $gedungList = $query->get()->map(function ($gedung) use ($tanggalMulai, $tanggalSelesai) {
-            // Cek apakah ada jadwal peminjaman bentrok pada rentang tanggal tersebut
-            $bentrok = PeminjamanGedung::where('gedung_id', $gedung->id)
-                ->whereIn('status', ['pending', 'dalam_review', 'disetujui', 'disetujui_kasubag'])
-                ->where(function ($q) use ($tanggalMulai, $tanggalSelesai) {
-                    $q->whereBetween('tanggal_pinjam', [$tanggalMulai, $tanggalSelesai])
-                      ->orWhereBetween('tanggal_kembali', [$tanggalMulai, $tanggalSelesai])
-                      ->orWhere(function ($sub) use ($tanggalMulai, $tanggalSelesai) {
-                          $sub->where('tanggal_pinjam', '<=', $tanggalMulai)
-                              ->where('tanggal_kembali', '>=', $tanggalSelesai);
-                      });
-                })
-                ->exists();
-
+            $bentrok = $this->hasScheduleConflict($gedung->id, $tanggalMulai, $tanggalSelesai);
+            $statusMasterTersedia = strtolower((string) $gedung->ketersediaan) === 'tersedia';
             $statusKetersediaan = $bentrok ? 'Terjadwal / Tidak Tersedia' : $gedung->ketersediaan;
-            $isTersedia = (!$bentrok && $gedung->ketersediaan === 'Tersedia');
+            $isTersedia = (!$bentrok && $statusMasterTersedia);
 
             return [
                 'id'                 => $gedung->id,
@@ -108,43 +117,74 @@ class UltIntegrationController extends Controller
             'kontak_pemohon'     => 'nullable|string|max:50',
         ]);
 
-        $gedung = Gedung::findOrFail($validated['gedung_id']);
-
-        // Cari user default pegawai/ULT atau fallback user pertama
-        $userUlt = User::where('role', 'pegawai')->first() ?? User::first();
-        $userId = $userUlt ? $userUlt->id : 1;
-
         $tglPinjam = Carbon::parse($validated['tanggal_pinjam']);
         $tglKembali = Carbon::parse($validated['tanggal_kembali']);
         $durasiHari = max(1, $tglPinjam->diffInDays($tglKembali) + 1);
 
-        $totalTarif = ($gedung->tarif_sewa ?? 0) * $durasiHari;
-
         // Kode tiket ULT bila tidak dikirim dari luar
         $nomorTiket = $validated['nomor_tiket_ult'] ?? ('ULT-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4)));
 
-        $peminjaman = PeminjamanGedung::create([
-            'user_id'              => $userId,
-            'gedung_id'            => $gedung->id,
-            'nama_lengkap'         => $validated['nama_pemohon'] . " (Loket ULT)",
-            'nip_nik'              => $validated['nip_nik'] ?? '-',
-            'instansi_lembaga'     => $validated['instansi_lembaga'],
-            'kabupaten_kota'       => $validated['kabupaten_kota'] ?? 'Gorontalo',
-            'fasilitas'            => $gedung->fasilitas,
-            'nama_fasilitas'       => $gedung->nama_gedung,
-            'tarif_per_hari'       => $gedung->tarif_sewa ?? 0,
-            'tanggal_pinjam'       => $validated['tanggal_pinjam'],
-            'tanggal_kembali'      => $validated['tanggal_kembali'],
-            'jam_mulai'            => $validated['jam_mulai'] ?? '08:00',
-            'jam_selesai'          => $validated['jam_selesai'] ?? '17:00',
-            'lama_peminjaman_hari' => $durasiHari,
-            'jumlah_peserta'       => $validated['jumlah_peserta'],
-            'total_pembayaran'     => $totalTarif,
-            'tujuan_penggunaan'    => "[Tiket ULT: {$nomorTiket}] " . $validated['tujuan_penggunaan'],
-            'status'               => 'pending',
-            'komentar'             => "Permohonan terdaftar melalui Loket Pelayanan ULT. Menunggu verifikasi Admin Sarpras.",
-            'status_pembayaran'    => 'belum_lunas',
-        ]);
+        // Cari user default pegawai/ULT atau fallback user terautentikasi / pertama
+        $userUlt = User::where('role', 'pegawai')->first() ?? auth()->user() ?? User::first();
+        $userId = $userUlt ? $userUlt->id : 1;
+
+        $result = DB::transaction(function () use ($validated, $tglPinjam, $tglKembali, $durasiHari, $nomorTiket, $userId) {
+            $gedung = Gedung::whereKey($validated['gedung_id'])->lockForUpdate()->firstOrFail();
+
+            if (strtolower((string) $gedung->ketersediaan) !== 'tersedia') {
+                return [
+                    'error' => "Gedung '{$gedung->nama_gedung}' sedang tidak tersedia untuk dipinjam.",
+                ];
+            }
+
+            if ($this->hasScheduleConflict($gedung->id, $tglPinjam->toDateString(), $tglKembali->toDateString())) {
+                return [
+                    'error' => "Jadwal gedung '{$gedung->nama_gedung}' sudah terbooking pada rentang tanggal tersebut.",
+                ];
+            }
+
+            $totalTarif = ($gedung->tarif_sewa ?? 0) * $durasiHari;
+
+            $peminjaman = PeminjamanGedung::create([
+                'user_id'              => $userId,
+                'gedung_id'            => $gedung->id,
+                'nama_lengkap'         => $validated['nama_pemohon'] . ' (Loket ULT)',
+                'nip_nik'              => $validated['nip_nik'] ?? '-',
+                'instansi_lembaga'     => $validated['instansi_lembaga'],
+                'kabupaten_kota'       => $validated['kabupaten_kota'] ?? 'Gorontalo',
+                'fasilitas'            => $gedung->fasilitas ?: 'Standar Fasilitas BPMP',
+                'nama_fasilitas'       => $gedung->nama_gedung,
+                'tarif_per_hari'       => $gedung->tarif_sewa ?? 0,
+                'tanggal_pinjam'       => $validated['tanggal_pinjam'],
+                'tanggal_kembali'      => $validated['tanggal_kembali'],
+                'jam_mulai'            => $validated['jam_mulai'] ?? '08:00',
+                'jam_selesai'          => $validated['jam_selesai'] ?? '17:00',
+                'lama_peminjaman_hari' => $durasiHari,
+                'jumlah_peserta'       => $validated['jumlah_peserta'],
+                'total_pembayaran'     => $totalTarif,
+                'tujuan_penggunaan'    => "[Tiket ULT: {$nomorTiket}] " . $validated['tujuan_penggunaan'],
+                'status'               => 'pending',
+                'komentar'             => "Permohonan terdaftar melalui Loket Pelayanan ULT. Menunggu verifikasi Admin Sarpras.",
+                'status_pembayaran'    => 'belum_lunas',
+            ]);
+
+            return [
+                'gedung' => $gedung,
+                'peminjaman' => $peminjaman,
+                'totalTarif' => $totalTarif,
+            ];
+        });
+
+        if (isset($result['error'])) {
+            return response()->json([
+                'success' => false,
+                'message' => $result['error'],
+            ], 422);
+        }
+
+        $gedung = $result['gedung'];
+        $peminjaman = $result['peminjaman'];
+        $totalTarif = $result['totalTarif'];
 
         return response()->json([
             'success'      => true,
@@ -167,10 +207,15 @@ class UltIntegrationController extends Controller
      */
     public function trackingLayanan(string $kodeTiket): JsonResponse
     {
+        $escaped = addcslashes($kodeTiket, '%_\\');
         $peminjaman = PeminjamanGedung::with('gedung')
-            ->where(function ($q) use ($kodeTiket) {
-                $q->where('id', $kodeTiket)
-                  ->orWhere('tujuan_penggunaan', 'like', "%{$kodeTiket}%");
+            ->where(function ($q) use ($kodeTiket, $escaped) {
+                if (ctype_digit($kodeTiket)) {
+                    $q->where('id', (int) $kodeTiket)
+                      ->orWhere('tujuan_penggunaan', 'like', "%{$escaped}%");
+                } else {
+                    $q->where('tujuan_penggunaan', 'like', "%{$escaped}%");
+                }
             })
             ->first();
 
@@ -182,12 +227,13 @@ class UltIntegrationController extends Controller
         }
 
         $statusHuman = match ($peminjaman->status) {
-            'pending'           => 'Menunggu Review Admin Sarpras',
-            'dalam_review'      => 'Diteruskan ke Kasubag / Sedang Ditinjau',
-            'disetujui'         => 'Disetujui Admin Sarpras & Siap Digunakan',
-            'disetujui_kasubag' => 'Disetujui Kasubag & Final',
-            'ditolak'           => 'Permohonan Ditolak',
-            default             => ucfirst($peminjaman->status),
+            'pending'            => 'Menunggu Review Admin Sarpras',
+            'dalam_review',
+            'diteruskan_kasubag' => 'Diteruskan ke Kasubag / Sedang Ditinjau',
+            'disetujui'          => 'Disetujui Admin Sarpras & Siap Digunakan',
+            'disetujui_kasubag'  => 'Disetujui Kasubag & Final',
+            'ditolak'            => 'Permohonan Ditolak',
+            default              => ucfirst($peminjaman->status),
         };
 
         return response()->json([

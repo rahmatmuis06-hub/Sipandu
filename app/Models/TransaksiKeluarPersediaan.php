@@ -25,6 +25,7 @@ class TransaksiKeluarPersediaan extends Model
         'batch_alokasi',
         'satuan',
         'user_id',
+        'keterangan',
     ];
 
     public bool $preserveExplicitTotal = false;
@@ -55,6 +56,9 @@ class TransaksiKeluarPersediaan extends Model
             }
             if (!\Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'batch_alokasi')) {
                 unset($model->batch_alokasi);
+            }
+            if (!\Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'keterangan')) {
+                unset($model->keterangan);
             }
         });
     }
