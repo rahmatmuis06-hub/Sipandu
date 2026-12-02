@@ -521,26 +521,29 @@ class PegawaiController extends Controller
             ]);
 
             $verifiedItems = [];
+            $requestedPerPersediaan = [];
             foreach ($request->items as $it) {
                 $persediaan = Persediaan::find($it['persediaan_id']);
                 if (!$persediaan) {
                     return back()->withErrors(['items' => 'Barang tidak ditemukan!'])->withInput();
                 }
 
-                $jumlahSedangDiproses = PermintaanPersediaan::where('persediaan_id', $persediaan->id)
+                $jumlahSedangDiproses = (int) PermintaanPersediaan::where('persediaan_id', $persediaan->id)
                     ->whereDoesntHave('items')
                     ->whereIn('status', ['pending', 'dalam_review', 'diteruskan_kasubag'])
-                    ->sum('jumlah_diminta');
+                    ->sum(DB::raw('COALESCE(jumlah_disetujui, jumlah_diminta)'));
 
-                $detailSedangDiproses = DetailPermintaanPersediaan::where('persediaan_id', $persediaan->id)
+                $detailSedangDiproses = (int) DetailPermintaanPersediaan::where('persediaan_id', $persediaan->id)
                     ->whereHas('permintaanPersediaan', function($q) {
                         $q->whereIn('status', ['pending', 'dalam_review', 'diteruskan_kasubag']);
-                    })->sum('jumlah_diminta');
+                    })->sum(DB::raw('COALESCE(jumlah_disetujui, jumlah_diminta)'));
 
                 $totalAntrean = $jumlahSedangDiproses + $detailSedangDiproses;
                 $sisaStokRiil = $persediaan->jumlah - $totalAntrean;
+                $akumulasiDiminta = ($requestedPerPersediaan[$persediaan->id] ?? 0) + (int) $it['jumlah_diminta'];
+                $requestedPerPersediaan[$persediaan->id] = $akumulasiDiminta;
 
-                if ((int)$it['jumlah_diminta'] > $sisaStokRiil) {
+                if ($akumulasiDiminta > $sisaStokRiil) {
                     return back()->withErrors([
                         'items' => "Stok barang '{$persediaan->nama_barang}' yang bisa diminta saat ini hanya {$sisaStokRiil} {$persediaan->satuan}. (Terdapat {$totalAntrean} {$persediaan->satuan} dalam antrean pengajuan pegawai lain)."
                     ])->withInput();
@@ -606,15 +609,15 @@ class PegawaiController extends Controller
             return back()->withErrors(['persediaan_id' => 'Barang tidak ditemukan!'])->withInput();
         }
 
-        $jumlahSedangDiproses = PermintaanPersediaan::where('persediaan_id', $persediaan->id)
+        $jumlahSedangDiproses = (int) PermintaanPersediaan::where('persediaan_id', $persediaan->id)
             ->whereDoesntHave('items')
             ->whereIn('status', ['pending', 'dalam_review', 'diteruskan_kasubag'])
-            ->sum('jumlah_diminta');
+            ->sum(DB::raw('COALESCE(jumlah_disetujui, jumlah_diminta)'));
 
-        $detailSedangDiproses = DetailPermintaanPersediaan::where('persediaan_id', $persediaan->id)
+        $detailSedangDiproses = (int) DetailPermintaanPersediaan::where('persediaan_id', $persediaan->id)
             ->whereHas('permintaanPersediaan', function($q) {
                 $q->whereIn('status', ['pending', 'dalam_review', 'diteruskan_kasubag']);
-            })->sum('jumlah_diminta');
+            })->sum(DB::raw('COALESCE(jumlah_disetujui, jumlah_diminta)'));
 
         $sisaStokRiil = $persediaan->jumlah - ($jumlahSedangDiproses + $detailSedangDiproses);
 
@@ -731,78 +734,95 @@ class PegawaiController extends Controller
         ]);
 
         try {
-            $statusAktifKendaraan = ['pending', 'dalam_review', 'disetujui', 'proses_pengembalian'];
-
-            // LAPIS 1: Cek Bentrok Tanggal (Menggunakan NUP + Date)
-            $bentrokTanggal = PeminjamanKendaraan::where('kode_barang', $request->kode_barang)
-                ->when($request->nup, function ($query) use ($request) {
-                    return $query->where('nup', $request->nup);
-                })
-                ->whereIn('status', $statusAktifKendaraan)
-                ->where(function ($query) use ($request) {
-                    $query->whereDate('tanggal_peminjaman', '<=', $request->tanggal_pengembalian)
-                          ->whereDate('tanggal_pengembalian', '>=', $request->tanggal_peminjaman);
-                })
-                ->exists();
-
-            if ($bentrokTanggal) {
-                return back()->withErrors([
-                    'kode_barang' => 'Maaf, kendaraan ini sudah dibooking/dipinjam pada rentang tanggal tersebut.'
-                ])->withInput();
-            }
-
-            // LAPIS 2: Cek Kendaraan Belum Dikembalikan
-            $belumDikembalikan = PeminjamanKendaraan::where('kode_barang', $request->kode_barang)
-                ->when($request->nup, function ($query) use ($request) {
-                    return $query->where('nup', $request->nup);
-                })
-                ->whereIn('status', $statusAktifKendaraan)
-                ->whereDate('tanggal_pengembalian', '<', $request->tanggal_peminjaman)
-                ->exists();
-
-            if ($belumDikembalikan) {
-                return back()->withErrors([
-                    'kode_barang' => 'Tidak bisa dipinjam. Peminjam sebelumnya belum mengembalikan kendaraan ini.'
-                ])->withInput();
-            }
-
-            $asetQuery = AssetTetap::where('kode_barang', $request->kode_barang)
-                ->when($request->nup, function ($query) use ($request) {
-                    return $query->where('nup', $request->nup);
-                });
-
-            if (Schema::hasTable('detail_kendaraan')) {
-                $asetQuery->with('detailKendaraan');
-            }
-
-            $aset = $asetQuery->first();
-
-            if (!$aset) {
-                return back()->withErrors(['kode_barang' => 'Data aset kendaraan tidak ditemukan.'])->withInput();
-            }
-
-            $peminjamanData = [
-                'user_id' => auth()->id(),
-                'nama_barang' => $aset->nama_barang,
-                'kode_barang' => $aset->kode_barang,
-                'nup' => $aset->nup,
-                'merek' => $aset->merek,
-                'jumlah' => $request->jumlah,
-                'tanggal_peminjaman' => $request->tanggal_peminjaman,
-                'tanggal_pengembalian' => $request->tanggal_pengembalian,
-                'deskripsi_peruntukan' => $request->deskripsi_peruntukan,
-                'status' => 'pending',
+            $statusAktifKendaraan = [
+                'pending',
+                'dalam_review',
+                'diteruskan_kasubag',
+                'disetujui',
+                'proses_pengembalian',
             ];
 
-            // Cek apakah kolom snapshot kendaraan ada di tabel database sebelum menyimpan
-            if (Schema::hasColumn('peminjaman_kendaraan', 'nomor_polisi_saat_pinjam')) {
-                $peminjamanData['nomor_polisi_saat_pinjam'] = $aset->detailKendaraan->nomor_polisi ?? '-';
-                $peminjamanData['no_bpkb_saat_pinjam']      = $aset->detailKendaraan->no_bpkb ?? '-';
-                $peminjamanData['nomor_rangka_saat_pinjam'] = $aset->detailKendaraan->nomor_rangka ?? '-';
-                $peminjamanData['nomor_mesin_saat_pinjam']  = $aset->detailKendaraan->nomor_mesin ?? '-';
-            }
+            $hasDetailTable = Schema::hasTable('detail_kendaraan');
+            $hasSnapshotColumns = Schema::hasColumn('peminjaman_kendaraan', 'nomor_polisi_saat_pinjam');
 
-            PeminjamanKendaraan::create($peminjamanData);
+            $bookingError = DB::transaction(function () use ($request, $statusAktifKendaraan, $hasDetailTable, $hasSnapshotColumns) {
+                // Kunci baris aset kendaraan agar pengajuan bersamaan pada kendaraan yang sama tidak lolos double-booking
+                $asetQuery = AssetTetap::where('kode_barang', $request->kode_barang)
+                    ->when($request->filled('nup'), function ($query) use ($request) {
+                        return $query->where('nup', $request->nup);
+                    })
+                    ->lockForUpdate();
+
+                if ($hasDetailTable) {
+                    $asetQuery->with('detailKendaraan');
+                }
+
+                $aset = $asetQuery->first();
+
+                if (!$aset) {
+                    return 'Data aset kendaraan tidak ditemukan.';
+                }
+
+                $targetNup = $request->filled('nup') ? $request->nup : $aset->nup;
+
+                // LAPIS 1: Cek Bentrok Tanggal (Menggunakan Kode Barang + NUP + Date termasuk status diteruskan_kasubag)
+                $bentrokTanggal = PeminjamanKendaraan::where('kode_barang', $aset->kode_barang)
+                    ->when($targetNup !== null && $targetNup !== '', function ($query) use ($targetNup) {
+                        return $query->where('nup', $targetNup);
+                    })
+                    ->whereIn('status', $statusAktifKendaraan)
+                    ->where(function ($query) use ($request) {
+                        $query->whereDate('tanggal_peminjaman', '<=', $request->tanggal_pengembalian)
+                              ->whereDate('tanggal_pengembalian', '>=', $request->tanggal_peminjaman);
+                    })
+                    ->exists();
+
+                if ($bentrokTanggal) {
+                    return 'Maaf, kendaraan ini sudah dibooking/dipinjam pada rentang tanggal tersebut.';
+                }
+
+                // LAPIS 2: Cek Kendaraan Belum Dikembalikan (termasuk status diteruskan_kasubag)
+                $belumDikembalikan = PeminjamanKendaraan::where('kode_barang', $aset->kode_barang)
+                    ->when($targetNup !== null && $targetNup !== '', function ($query) use ($targetNup) {
+                        return $query->where('nup', $targetNup);
+                    })
+                    ->whereIn('status', $statusAktifKendaraan)
+                    ->whereDate('tanggal_pengembalian', '<', $request->tanggal_peminjaman)
+                    ->exists();
+
+                if ($belumDikembalikan) {
+                    return 'Tidak bisa dipinjam. Peminjam sebelumnya belum mengembalikan kendaraan ini.';
+                }
+
+                $peminjamanData = [
+                    'user_id' => auth()->id(),
+                    'nama_barang' => $aset->nama_barang,
+                    'kode_barang' => $aset->kode_barang,
+                    'nup' => $aset->nup,
+                    'merek' => $aset->merek,
+                    'jumlah' => $request->jumlah,
+                    'tanggal_peminjaman' => $request->tanggal_peminjaman,
+                    'tanggal_pengembalian' => $request->tanggal_pengembalian,
+                    'deskripsi_peruntukan' => $request->deskripsi_peruntukan,
+                    'status' => 'pending',
+                ];
+
+                // Cek apakah kolom snapshot kendaraan ada di tabel database sebelum menyimpan
+                if ($hasSnapshotColumns) {
+                    $peminjamanData['nomor_polisi_saat_pinjam'] = $aset->detailKendaraan->nomor_polisi ?? '-';
+                    $peminjamanData['no_bpkb_saat_pinjam']      = $aset->detailKendaraan->no_bpkb ?? '-';
+                    $peminjamanData['nomor_rangka_saat_pinjam'] = $aset->detailKendaraan->nomor_rangka ?? '-';
+                    $peminjamanData['nomor_mesin_saat_pinjam']  = $aset->detailKendaraan->nomor_mesin ?? '-';
+                }
+
+                PeminjamanKendaraan::create($peminjamanData);
+
+                return null;
+            });
+
+            if ($bookingError !== null) {
+                return back()->withErrors(['kode_barang' => $bookingError])->withInput();
+            }
 
             return back()->with('success', 'Permintaan peminjaman berhasil dikirim.');
 

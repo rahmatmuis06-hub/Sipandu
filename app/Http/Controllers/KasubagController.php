@@ -462,20 +462,34 @@ class KasubagController extends Controller
 
             if ($request->action === 'setuju') {
                 if ($locked->items && $locked->items->count() > 0) {
-                    // MULTI-ITEM: KUNCI & VALIDASI STOK TIAP ITEM
+                    // MULTI-ITEM: KUNCI & VALIDASI STOK KUMULATIF TIAP ITEM BERDASARKAN jumlah_disetujui
                     $plan = [];
+                    $lockedPersediaan = [];
+                    $neededByPersediaan = [];
+
                     foreach ($locked->items as $detail) {
                         $qtyApprove = $detail->jumlah_disetujui !== null ? (int) $detail->jumlah_disetujui : (int) $detail->jumlah_diminta;
                         if ($qtyApprove <= 0) {
                             continue;
                         }
-                        $pers = Persediaan::whereKey($detail->persediaan_id)->lockForUpdate()->first();
-                        if (!$pers || $pers->jumlah < $qtyApprove) {
+
+                        if (!array_key_exists($detail->persediaan_id, $lockedPersediaan)) {
+                            $lockedPersediaan[$detail->persediaan_id] = Persediaan::whereKey($detail->persediaan_id)
+                                ->lockForUpdate()
+                                ->first();
+                        }
+
+                        $pers = $lockedPersediaan[$detail->persediaan_id];
+                        $neededByPersediaan[$detail->persediaan_id] = ($neededByPersediaan[$detail->persediaan_id] ?? 0) + $qtyApprove;
+
+                        if (!$pers || $pers->jumlah < $neededByPersediaan[$detail->persediaan_id]) {
                             $sisa = $pers->jumlah ?? 0;
                             $nama = $pers->nama_barang ?? $detail->nama_barang;
-                            return "Gagal! Stok fisik '{$nama}' tidak mencukupi (Sisa stok: {$sisa}).";
+                            $butuh = $neededByPersediaan[$detail->persediaan_id];
+                            return "Gagal! Stok fisik '{$nama}' tidak mencukupi (Dibutuhkan: {$butuh}, Sisa stok: {$sisa}).";
                         }
-                        $plan[] = ['persediaan' => $pers, 'qty' => $qtyApprove];
+
+                        $plan[] = ['persediaan_id' => $pers->id, 'qty' => $qtyApprove];
                     }
 
                     $locked->update([
@@ -485,7 +499,8 @@ class KasubagController extends Controller
                     ]);
 
                     foreach ($plan as $row) {
-                        $pers = $row['persediaan'];
+                        $pers = $lockedPersediaan[$row['persediaan_id']];
+                        $pers->refresh();
                         $qtyApprove = $row['qty'];
                         $fifo = \App\Services\PersediaanBatchService::deductFifo($pers, $qtyApprove);
 
@@ -511,6 +526,10 @@ class KasubagController extends Controller
                     // SINGLE-ITEM FALLBACK
                     $persediaan = Persediaan::whereKey($locked->persediaan_id)->lockForUpdate()->first();
                     $qtyApprove = (int) ($locked->jumlah_disetujui ?? $locked->jumlah_diminta);
+
+                    if ($qtyApprove <= 0) {
+                        return 'Gagal! Jumlah yang disetujui harus lebih dari 0.';
+                    }
 
                     if (!$persediaan || $persediaan->jumlah < $qtyApprove) {
                         return 'Gagal! Stok fisik persediaan saat ini tidak mencukupi untuk memenuhi jumlah yang disetujui (Sisa stok: ' . ($persediaan->jumlah ?? 0) . ' unit).';
