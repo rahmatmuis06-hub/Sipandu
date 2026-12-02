@@ -26,7 +26,6 @@ return Application::configure(basePath: dirname(__DIR__))
                 'adminsarpras',
                 'adminasettetap',
                 'pegawai',
-                'tamu',
             ], true) ? "/{$role}/dashboard" : '/';
         });
 

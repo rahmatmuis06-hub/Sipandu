@@ -365,13 +365,20 @@
 
 <!-- MAIN -->
 <main class="main">
+  @php
+    $akunUser = $pegawai ?? auth()->user();
+    $namaAkun = $akunUser->name ?? 'Pegawai';
+    $usernameAkun = $akunUser->username ?? '';
+    $nipAkun = $akunUser->nip ?? '-';
+    $inisialAkun = strtoupper(substr($namaAkun, 0, 1));
+  @endphp
   <div class="topbar">
     <div class="topbar-left">
-      <div class="breadcrumb"><a href="{{ route('tamu.dashboard') }}" style="text-decoration:none;color:var(--text-secondary)">Dashboard</a> <i class="fas fa-chevron-right" style="font-size:10px"></i> <span>Pengaturan Akun</span></div>
+      <div class="breadcrumb"><a href="{{ route('pegawai.dashboard') }}" style="text-decoration:none;color:var(--text-secondary)">Dashboard</a> <i class="fas fa-chevron-right" style="font-size:10px"></i> <span>Pengaturan Akun</span></div>
       <div class="topbar-title">Pengaturan Akun</div>
     </div>
     <div class="topbar-right">
-      <div class="role-badge"><i class="fas fa-user-shield"></i> Role: Tamu</div>
+      <div class="role-badge"><i class="fas fa-user-shield"></i> Role: Pegawai</div>
       <div class="notif-btn"><i class="fas fa-bell"></i><div class="notif-dot"></div></div>
     </div>
   </div>
@@ -392,12 +399,12 @@
           <!-- Avatar -->
           <div class="avatar-section">
             <div class="big-avatar">
-              A
+              {{ $inisialAkun }}
               <div class="avatar-edit"><i class="fas fa-pen"></i></div>
             </div>
             <div class="avatar-info">
-              <h3>Tamu</h3>
-              <p>BPMP Provinsi Gorontalo • NIP: 0983654321</p>
+              <h3>{{ $namaAkun }}</h3>
+              <p>BPMP Provinsi Gorontalo • NIP: {{ $nipAkun }}</p>
               <button class="avatar-upload-btn"><i class="fas fa-camera"></i> Ubah Foto</button>
             </div>
           </div>
@@ -406,11 +413,11 @@
             <div class="form-grid-2">
               <div class="form-group">
                 <div class="form-label"><i class="fas fa-user"></i> Nama Lengkap</div>
-                <input type="text" class="form-input" value="Admin">
+                <input type="text" class="form-input" value="{{ $namaAkun }}">
               </div>
               <div class="form-group">
                 <div class="form-label"><i class="fas fa-id-badge"></i> Username</div>
-                <input type="text" class="form-input readonly" value="tamu" readonly>
+                <input type="text" class="form-input readonly" value="{{ $usernameAkun }}" readonly>
               </div>
             </div>
             <div class="form-grid-2">
@@ -420,7 +427,7 @@
               </div>
               <div class="form-group">
                 <div class="form-label"><i class="fas fa-id-card"></i> NIP</div>
-                <input type="text" class="form-input" value="0983654321">
+                <input type="text" class="form-input" value="{{ $nipAkun }}">
               </div>
             <div class="form-grid-2">
               <div class="form-group">
@@ -620,7 +627,7 @@
         <div class="info-card-body">
           <div class="info-row">
             <div class="info-label">Role</div>
-            <div class="info-badge role"><i class="fas fa-user"></i> Tamu</div>
+            <div class="info-badge role"><i class="fas fa-user"></i> Pegawai</div>
           </div>
           <div class="info-row">
             <div class="info-label">Status</div>
@@ -632,11 +639,11 @@
           </div>
           <div class="info-row">
             <div class="info-label">Tanggal Bergabung</div>
-            <div class="info-value">12 Apr 2026, 14:16</div>
+            <div class="info-value">{{ $akunUser?->created_at?->format('d M Y, H:i') ?? '-' }}</div>
           </div>
           <div class="info-row">
             <div class="info-label">Terakhir Diperbarui</div>
-            <div class="info-value">12 Apr 2026, 14:16</div>
+            <div class="info-value">{{ $akunUser?->updated_at?->format('d M Y, H:i') ?? '-' }}</div>
           </div>
         </div>
       </div>
@@ -644,7 +651,7 @@
       <div class="info-card animate d3">
         <div class="info-card-header"><i class="fas fa-bolt"></i> Aksi Cepat</div>
         <div class="quick-list">
-          <a href="{{ route('tamu.peminjaman-gedung') }}" class="quick-item"><i class="fas fa-plus-circle"></i> Ajukan Peminjaman</a>
+          <a href="{{ route('pegawai.peminjaman-barang') }}" class="quick-item"><i class="fas fa-plus-circle"></i> Ajukan Peminjaman</a>
           <a href="#" class="quick-item"><i class="fas fa-clock-rotate-left"></i> Riwayat Saya</a>
           <a href="#" class="quick-item"><i class="fas fa-download"></i> Unduh Profil</a>
           <a href="#" class="quick-item"><i class="fas fa-headset"></i> Bantuan</a>

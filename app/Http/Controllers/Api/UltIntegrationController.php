@@ -110,10 +110,8 @@ class UltIntegrationController extends Controller
 
         $gedung = Gedung::findOrFail($validated['gedung_id']);
 
-        // Cari user default tamu/ULT atau admin
-        $userUlt = User::where('role', 'tamu')
-            ->orWhere('role', 'pegawai')
-            ->first();
+        // Cari user default pegawai/ULT atau fallback user pertama
+        $userUlt = User::where('role', 'pegawai')->first() ?? User::first();
         $userId = $userUlt ? $userUlt->id : 1;
 
         $tglPinjam = Carbon::parse($validated['tanggal_pinjam']);

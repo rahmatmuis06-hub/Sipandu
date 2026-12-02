@@ -69,7 +69,6 @@
     .role-adminsarpras { background: #f3f0ff; color: #6741d9; }
     .role-adminasettetap { background: #fff0f6; color: #c2255c; }
     .role-pegawai { background: #f3f4f6; color: #495057; }
-    .role-tamu { background: #fff9db; color: #a06a00; }
 
     /* STATUS TOGGLE */
     .status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px; font-weight: 600; font-size: 11px; }
@@ -188,7 +187,7 @@
                 {{ match($user->role) {
                   'superadmin' => 'Operator', 'kepalabpmp' => 'Kepala BPMP', 'kasubag' => 'Kasubag Umum',
                   'adminpersediaan' => 'Admin Persediaan', 'adminsarpras' => 'Admin Sarpras',
-                  'adminasettetap' => 'Admin Aset Tetap', 'pegawai' => 'Pegawai', 'tamu' => 'Tamu',
+                  'adminasettetap' => 'Admin Aset Tetap', 'pegawai' => 'Pegawai',
                   default => $user->role
                 } }}
               </span>

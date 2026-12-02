@@ -23,14 +23,10 @@ use Illuminate\Support\Facades\Route;
 //     return view('welcome');
 // })->name('home');
 
-Route::get('/', [AdminAsettetapController::class, 'index'])->name('home');
 Route::get('/', [AdminAsettetapController::class, 'landingpage'])->name('home');
-// ========== PENGADUAN dan SURVEY KEPUASAN PUBLIC FORM (TIDAK PERLU LOGIN) ==========
-Route::post('/pengaduan/store', [AdminAsettetapController::class, 'pengaduanStore'])->name('pengaduan.store');
-Route::post('/survey/store', [AdminAsettetapController::class, 'surveyStore'])->name('survey.store');
 
 // ──────────────────────────────────────────────────────────────────────
-// Autentikasi – hanya untuk tamu (belum login)
+// Autentikasi – pengguna belum login (guest)
 // ──────────────────────────────────────────────────────────────────────
 
 Route::get('/login',  [AuthController::class, 'showLogin'])->name('login');
@@ -119,7 +115,6 @@ Route::middleware('auth')->group(function () {
 
             //PEMINJAMAN BARANG
             Route::get('/persetujuan-peminjaman-barang', [KasubagController::class, 'persetujuanPeminjamanBarang'])->name('persetujuan-peminjaman-barang');
-            Route::get('/peminjaman-barang', [KasubagController::class, 'PeminjamanBarang'])->name('peminjaman-barang');
             Route::post('/peminjaman-barang/{id}/approve', [KasubagController::class, 'approvePeminjamanBarang'])->name('peminjaman-barang.approve');
             Route::get('/peminjaman-barang/{id}/detail', [KasubagController::class, 'detailPeminjamanBarang'])->name('peminjaman-barang.detail');
 
@@ -131,7 +126,6 @@ Route::middleware('auth')->group(function () {
 
             //PERMINTAAN PERSEDIAAN
             Route::get('/persetujuan-permintaan-persediaan', [KasubagController::class, 'persetujuanPermintaanPersediaan'])->name('persetujuan-permintaan-persediaan');
-            Route::get('/permintaan-persediaan', [KasubagController::class, 'permintaanPersediaan'])->name('permintaan-persediaan');
             Route::post('/permintaan/{permintaan}/approve', [KasubagController::class, 'approvePermintaan'])->name('approve-permintaan');
             Route::get('/permintaan-persediaan/{id}', [KasubagController::class, 'showPermintaan'])->name('permintaan-persediaan.show');
 
@@ -304,13 +298,6 @@ Route::middleware('auth')->group(function () {
                 ->name('peminjaman.generate-surat');
             Route::post('/peminjaman-gedung/{peminjaman}/upload-surat', [AdminSarprasController::class, 'uploadSuratPerjanjianSewa'])
                 ->name('peminjaman.upload-surat');
-
-
-            // Route untuk Bulk Delete
-            Route::post('/peminjaman-gedung/bulk-delete', [AdminSarprasController::class, 'bulkDeletePeminjaman'])->name('peminjaman.bulk-delete');
-
-            // Route untuk Review (Form Button)
-            Route::post('/peminjaman-gedung/{id}/review', [AdminSarprasController::class, 'reviewPeminjaman'])->name('review-peminjaman');
         });
 
 
@@ -326,8 +313,6 @@ Route::middleware('auth')->group(function () {
             Route::get('/transaksi-masuk', [AdminAsettetapController::class, 'TransaksiMasuk'])->name('transaksi-masuk');
             Route::get('/transaksi-keluar', [AdminAsettetapController::class, 'TransaksiKeluar'])->name('transaksi-keluar');
             Route::get('/mutasi-barang', [AdminAsettetapController::class, 'mutasiBarang'])->name('mutasi-barang');
-            Route::get('/pengaduan', [AdminAsettetapController::class, 'pengaduan'])->name('pengaduan');
-            Route::get('/survey-kepuasan', [AdminAsettetapController::class, 'surveyKepuasan'])->name('survey-kepuasan');
             Route::get('/pengaturan-akun', [AuthController::class, 'showProfile'])->name('pengaturan-akun');
 
             // Rute untuk mengunduh template Excel format standar sistem
@@ -373,7 +358,6 @@ Route::middleware('auth')->group(function () {
             Route::get('/peminjaman-barang/{peminjaman}/generate-surat', [AdminAsettetapController::class, 'generateSuratPeminjaman'])->name('peminjaman-barang.print');
 
             // ========== CRUD DATA ASET TETAP ==========
-            Route::get('/data-aset-tetap/create', [AdminAsettetapController::class, 'createDataAsetTetap'])->name('data-aset-tetap.create');
             Route::post('/data-aset-tetap', [AdminAsettetapController::class, 'storeDataAsetTetap'])->name('data-aset-tetap.store');
             Route::get('/data-aset-tetap/{aset}', [AdminAsettetapController::class, 'showDataAsetTetap'])->name('data-aset-tetap.show');
             Route::get('/data-aset-tetap/{aset}/edit', [AdminAsettetapController::class, 'editDataAsetTetap'])->name('data-aset-tetap.edit');
@@ -390,7 +374,6 @@ Route::middleware('auth')->group(function () {
             
             
             // ========== CRUD TRANSAKSI KELUAR ASET TETAP ==========
-            Route::get('/transaksi-keluar/create', [AdminAsettetapController::class, 'createTransaksiKeluar'])->name('transaksi-keluar.create');
             Route::post('/transaksi-keluar', [AdminAsettetapController::class, 'storeTransaksiKeluar'])->name('transaksi-keluar.store');
             Route::put('/transaksi-keluar/{transaksi}', [AdminAsettetapController::class, 'updateTransaksiKeluar'])->name('transaksi-keluar.update');
             Route::delete('/transaksi-keluar/{transaksi}', [AdminAsettetapController::class, 'destroyTransaksiKeluar'])->name('transaksi-keluar.destroy');
@@ -412,15 +395,6 @@ Route::middleware('auth')->group(function () {
             Route::get('/mutasi-barang/{id}/edit', [AdminAsettetapController::class, 'mutasiBarangEdit']);
             Route::get('/mutasi-barang/aset/{id}', [AdminAsettetapController::class, 'getAsetTetapData'])->name('mutasi-barang.aset');
 
-            //CRUD PENGADUAN
-            Route::get('/pengaduan/{pengaduan}', [AdminAsettetapController::class, 'pengaduanShow'])->name('pengaduan.show');
-            Route::put('/pengaduan/{pengaduan}', [AdminAsettetapController::class, 'pengaduanUpdate'])->name('pengaduanUpdate');
-            Route::delete('/pengaduan/{pengaduan}', [AdminAsettetapController::class, 'pengaduanDestroy'])->name('pengaduanDestroy');
-
-            //DELET SURVEY KEPUASAN
-            Route::delete('/survey/{survey}', [AdminAsettetapController::class, 'surveyDestroy'])->name('survey.destroy');
-            Route::get('/survey-kepuasan/export-excel', [AdminAsettetapController::class, 'exportExcel'])->name('survey.excel-export');
-
             // 📊 LAPORAN & ANALITIK (BARU ⭐)
             Route::get('/laporan', [LaporanController::class, 'index'])->name('laporan');
             Route::get('/laporan/filter', [LaporanController::class, 'filter'])->name('laporan.filter');
@@ -429,8 +403,6 @@ Route::middleware('auth')->group(function () {
             // 📥 DOWNLOAD ROUTES (LENGKAP)
             Route::get('/transaksi-masuk/download', [LaporanController::class, 'downloadTransaksiMasuk'])->name('transaksi-masuk.download');
             Route::get('/transaksi-keluar/download', [LaporanController::class, 'downloadTransaksiKeluar'])->name('transaksi-keluar.download');
-            Route::get('/pengaduan/download', [LaporanController::class, 'downloadPengaduan'])->name('pengaduan.download');
-            Route::get('/survey/download', [LaporanController::class, 'downloadSurvey'])->name('survey.download');
             Route::get('/peminjaman/download', [LaporanController::class, 'downloadPeminjaman'])->name('peminjaman.download');
             Route::get('/dashboard-summary/download', [LaporanController::class, 'downloadDashboardSummary'])->name('dashboard.download');
             Route::get('/all/download', [LaporanController::class, 'downloadAll'])->name('all.download');
@@ -524,9 +496,9 @@ Route::middleware('auth')->group(function () {
     });
 
     // ──────────────────────────────────────────────────────────────────
-    // UTILITY PEMELIHARAAN HOSTING (CLEAR CACHE & RUN MIGRATIONS)
+    // UTILITY PEMELIHARAAN HOSTING (CLEAR CACHE & RUN MIGRATIONS) — KHUSUS SUPERADMIN
     // ──────────────────────────────────────────────────────────────────
-    Route::get('/clear-cache', function () {
+    Route::middleware('role:superadmin')->get('/clear-cache', function () {
         $messages = [];
         try {
             \Illuminate\Support\Facades\Artisan::call('optimize:clear');
