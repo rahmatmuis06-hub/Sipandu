@@ -20,7 +20,7 @@
     }
   </script>
   <style>
-    html, body { height: 100%; margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
+    html, body { min-height: 100%; margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; overflow-x: hidden; }
 
     @keyframes fadeUp       { from { opacity:0; transform:translateY(30px); } to { opacity:1; transform:translateY(0); } }
     @keyframes slideInRight { from { opacity:0; transform:translateX(40px); } to { opacity:1; transform:translateX(0); } }
@@ -48,7 +48,7 @@
     ::-webkit-scrollbar-thumb { background: #bccfff; border-radius: 3px; }
   </style>
 </head>
-<body class="h-full">
+<body class="min-h-full">
 
 <div class="min-h-screen auth-bg relative overflow-hidden flex flex-col">
   <!-- Decorative blobs -->
@@ -62,7 +62,7 @@
   </div>
 
   <!-- Top Bar -->
-  <div class="relative z-10 px-6 py-5 flex items-center justify-between max-w-7xl mx-auto w-full">
+  <div class="relative z-10 px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between max-w-7xl mx-auto w-full">
     <a href="{{ route('home') }}" class="flex items-center gap-2 text-blue-200 hover:text-white transition text-sm font-medium">
       <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
       Kembali ke Beranda
@@ -131,7 +131,7 @@
 
       <!-- RIGHT: Login Card -->
       <div class="w-full max-w-md anim-slide-in delay-2">
-        <div class="bg-white rounded-3xl shadow-2xl p-8 md:p-10">
+        <div class="bg-white rounded-3xl shadow-2xl p-5 sm:p-8 md:p-10">
           <div class="text-center mb-8">
             <div class="w-16 h-16 bg-gradient-to-br from-navy-600 to-navy-400 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
               <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/></svg>
@@ -213,7 +213,7 @@
 
           <!-- Quick fill buttons -->
           <p class="text-xs text-slate-500 mb-3">Klik peran untuk langsung masuk menggunakan akun uji coba.</p>
-          <div id="demoAccounts" class="grid grid-cols-2 gap-2 mb-6">
+          <div id="demoAccounts" class="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2 mb-6">
             <button type="button" onclick="quickFill('Operator','super123')"          class="text-xs font-semibold text-navy-700 bg-navy-50 hover:bg-navy-100 border border-navy-200/60 rounded-lg py-2 px-3 transition flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-500"></span>Operator</button>
             <button type="button" onclick="quickFill('kepalabpmp','kepala123')"         class="text-xs font-semibold text-navy-700 bg-navy-50 hover:bg-navy-100 border border-navy-200/60 rounded-lg py-2 px-3 transition flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-purple-500"></span>Kepala BPMP</button>
             <button type="button" onclick="quickFill('kasubag','kasubag123')"           class="text-xs font-semibold text-navy-700 bg-navy-50 hover:bg-navy-100 border border-navy-200/60 rounded-lg py-2 px-3 transition flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-indigo-500"></span>Kasubag Umum</button>

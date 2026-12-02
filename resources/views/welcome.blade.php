@@ -21,7 +21,7 @@
     }
   </script>
   <style>
-    html, body { height: 100%; margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
+    html, body { min-height: 100%; margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; overflow-x: hidden; max-width: 100%; }
 
     @keyframes fadeUp   { from { opacity:0; transform:translateY(30px); } to { opacity:1; transform:translateY(0); } }
     @keyframes fadeIn   { from { opacity:0; } to { opacity:1; } }
@@ -252,9 +252,9 @@
           <a href="#kontak"    class="text-blue-100 hover:text-white text-sm font-medium transition">Kontak</a>
         </div>
         <div class="flex items-center gap-3">
-          <a href="{{ route('login', [], false) }}"    class="text-white text-sm font-semibold px-4 py-2 rounded-lg hover:bg-white/10 transition">Masuk</a>
-          <a href="{{ route('register') }}" class="btn-primary text-white text-sm font-semibold px-5 py-2 rounded-lg">Daftar</a>
-          <button class="md:hidden text-white" onclick="document.getElementById('mobileMenu').classList.toggle('hidden')">
+          <a href="{{ route('login', [], false) }}"    class="hidden md:inline-flex text-white text-sm font-semibold px-4 py-2 rounded-lg hover:bg-white/10 transition">Masuk</a>
+          <a href="{{ route('register') }}" class="hidden md:inline-flex btn-primary text-white text-sm font-semibold px-5 py-2 rounded-lg">Daftar</a>
+          <button class="md:hidden text-white p-1.5 rounded-lg hover:bg-white/10 transition" aria-label="Buka menu navigasi" onclick="document.getElementById('mobileMenu').classList.toggle('hidden')">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
           </button>
         </div>
@@ -275,7 +275,7 @@
     </div>
   </nav>
 
-  <section id="hero" class="hero-bg relative overflow-hidden" style="min-height:600px;padding-top:100px;padding-bottom:80px;">
+  <section id="hero" class="hero-bg relative overflow-hidden min-h-[520px] md:min-h-[600px] pt-24 pb-16 md:pt-[100px] md:pb-[80px]">
     <div class="absolute inset-0 overflow-hidden">
       <div class="absolute top-20 left-10 w-72 h-72 bg-blue-500/10 rounded-full blur-3xl"></div>
       <div class="absolute bottom-10 right-10 w-96 h-96 bg-indigo-400/8 rounded-full blur-3xl"></div>

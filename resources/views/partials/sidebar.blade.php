@@ -543,9 +543,31 @@
     .sidebar-header {
         display: flex;
         align-items: center;
+        justify-content: space-between;
         gap: 12px;
         padding: 20px 16px;
         border-bottom: 1px solid var(--border-color);
+    }
+
+    .sidebar-mobile-close {
+        display: none;
+        width: 34px;
+        height: 34px;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid var(--border-color);
+        background: #f8fafc;
+        color: #475569;
+        border-radius: 8px;
+        font-size: 20px;
+        line-height: 1;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .sidebar-mobile-close:hover {
+        background: #f1f5f9;
+        color: #0f172a;
     }
 
     .sidebar-logo {
@@ -910,33 +932,39 @@
     }
 
     @media (max-width: 1024px) {
-        .main, body .main, main.main {
-            margin-left: 0 !important;
-            width: 100% !important;
-            max-width: 100% !important;
-        }
-    }
-
-    @media (max-width: 768px) {
         .mobile-topbar {
-            display: flex;
+            display: flex !important;
+            height: 58px;
+            z-index: 1000;
+            padding: 8px 14px;
         }
 
         .sidebar-wrapper {
             transform: translateX(-100%);
-            transition: transform 0.3s ease;
-            z-index: 200;
+            transition: transform 0.28s ease;
+            z-index: 1100;
+            width: 264px;
+            max-width: 84vw;
+            box-shadow: 4px 0 24px rgba(15, 23, 42, 0.18);
         }
 
         .sidebar-wrapper.mobile-open {
             transform: translateX(0);
         }
 
+        .sidebar-overlay {
+            z-index: 1050;
+        }
+
+        .sidebar-mobile-close {
+            display: inline-flex !important;
+        }
+
         .main, body .main, main.main {
             margin-left: 0 !important;
             width: 100% !important;
             max-width: 100% !important;
-            padding-top: 65px !important;
+            padding-top: 58px !important;
             box-sizing: border-box !important;
         }
     }
@@ -944,26 +972,35 @@
 
 <!-- Mobile Top Bar -->
 <div class="mobile-topbar" id="mobileTopbar">
-    <button class="hamburger-btn" onclick="toggleMobileSidebar()">
-        <i class="fas fa-bars"></i>
+    <button id="mobileMenuBtn" class="hamburger-btn" type="button" aria-label="Buka menu navigasi" aria-expanded="false" onclick="toggleMobileSidebar()">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
     </button>
-    <div style="display:flex;align-items:center;gap:8px;">
-        <div
-            style="width:28px;height:28px;border-radius:6px;background:linear-gradient(135deg,#2563eb,#1d4ed8);display:flex;align-items:center;justify-content:center;">
-            <i class="fas fa-boxes" style="color:#fff;font-size:12px;"></i>
+    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+        <div style="width:28px;height:28px;border-radius:6px;background:linear-gradient(135deg,#2563eb,#1d4ed8);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
+                <path d="m3.3 7 8.7 5 8.7-5"></path>
+                <path d="M12 22V12"></path>
+            </svg>
         </div>
-        <span style="font-weight:700;font-size:14px;color:#111827;">SIPANDU</span>
+        <span style="font-weight:700;font-size:14px;color:#111827;white-space:nowrap;">SIPANDU</span>
     </div>
-    <div style="width:40px;"></div>
+    <span style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:700;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;padding:4px 8px;border-radius:999px;flex-shrink:0;">
+        {{ $config['badgeText'] }}
+    </span>
 </div>
-<div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleMobileSidebar()"></div>
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleMobileSidebar(false)"></div>
 
 <aside class="sidebar-wrapper" id="sidebarWrapper">
     <!-- Header -->
     <div class="sidebar-header">
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3" style="display:flex;align-items:center;gap:12px;min-width:0;">
             <div
-                class="w-9 h-9 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center">
+                class="w-9 h-9 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center" style="flex-shrink:0;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
                     data-lucide="boxes" class="lucide lucide-boxes w-5 h-5 text-white">
@@ -992,6 +1029,7 @@
                 <p class="text-slate-500 text-[10px] tracking-wider">BPMP Provinsi Gorontalo</p>
             </div>
         </div>
+        <button type="button" class="sidebar-mobile-close" aria-label="Tutup menu navigasi" onclick="toggleMobileSidebar(false)">&times;</button>
     </div>
 
     <!-- Role Badge -->
@@ -1077,13 +1115,48 @@
     </div>
 </aside>
 
+@include('partials.mobile-responsive')
+
 <script>
-    function toggleMobileSidebar() {
+    function toggleMobileSidebar(forceOpen) {
         const sidebar = document.getElementById('sidebarWrapper');
         const overlay = document.getElementById('sidebarOverlay');
-        sidebar.classList.toggle('mobile-open');
-        overlay.classList.toggle('active');
+        const menuBtn = document.getElementById('mobileMenuBtn');
+        if (!sidebar || !overlay) return;
+
+        const isOpen = typeof forceOpen === 'boolean'
+            ? forceOpen
+            : !sidebar.classList.contains('mobile-open');
+
+        sidebar.classList.toggle('mobile-open', isOpen);
+        overlay.classList.toggle('active', isOpen);
+        if (document.body) {
+            document.body.classList.toggle('sipandu-drawer-open', isOpen);
+        }
+        if (menuBtn) {
+            menuBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        }
     }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            toggleMobileSidebar(false);
+        }
+    });
+
+    document.addEventListener('click', function (e) {
+        if (window.innerWidth > 1024) return;
+        const link = e.target.closest('#sidebarWrapper a.nav-item, #sidebarWrapper a.nav-subitem');
+        if (link) {
+            toggleMobileSidebar(false);
+        }
+    });
+
+    window.addEventListener('resize', function () {
+        if (window.innerWidth > 1024) {
+            toggleMobileSidebar(false);
+        }
+    });
 
     // ──────────────────────────────────────────────────────────────────────
     // SIPANDU: Proteksi Anti-Klik-Ganda / Jaringan Lambat & Auto-Sync Status

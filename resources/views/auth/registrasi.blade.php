@@ -20,7 +20,7 @@
     }
   </script>
   <style>
-    html, body { height: 100%; margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
+    html, body { min-height: 100%; margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; overflow-x: hidden; }
     @keyframes fadeUp       { from { opacity:0; transform:translateY(30px); } to { opacity:1; transform:translateY(0); } }
     @keyframes slideInRight { from { opacity:0; transform:translateX(40px); } to { opacity:1; transform:translateX(0); } }
     .anim-fade-up  { animation: fadeUp 0.7s ease forwards; }
@@ -40,7 +40,7 @@
     ::-webkit-scrollbar-thumb { background: #bccfff; border-radius: 3px; }
   </style>
 </head>
-<body class="h-full">
+<body class="min-h-full">
 
 <div class="min-h-screen auth-bg relative overflow-hidden flex flex-col">
   <div class="absolute inset-0 overflow-hidden pointer-events-none">
@@ -52,7 +52,7 @@
     </svg>
   </div>
 
-  <div class="relative z-10 px-6 py-5 flex items-center justify-between max-w-7xl mx-auto w-full">
+  <div class="relative z-10 px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between max-w-7xl mx-auto w-full">
     <a href="{{ route('home') ?? '/' }}" class="flex items-center gap-2 text-blue-200 hover:text-white transition text-sm font-medium">
       <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
       Kembali ke Beranda
@@ -100,7 +100,7 @@
       </div>
 
       <div class="w-full max-w-md anim-slide-in delay-2">
-        <div class="bg-white rounded-3xl shadow-2xl p-8 md:p-10">
+        <div class="bg-white rounded-3xl shadow-2xl p-5 sm:p-8 md:p-10">
           <div class="text-center mb-7">
             <div class="w-16 h-16 bg-gradient-to-br from-emerald-500 to-green-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
               <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>

@@ -395,12 +395,18 @@
         .nice-scroll::-webkit-scrollbar-track { background: #F1F5F9; border-radius: 4px; }
         .nice-scroll::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 4px; }
 
+        @media (max-width: 1024px) {
+            .sipandu-main { padding-top: 58px; }
+        }
+
         @media (max-width: 768px) {
-            .lg\:ml-64 { padding-top: 60px; }
-            .header-bar > div { padding: 12px 14px; }
+            .header-bar > div { padding: 12px 14px; flex-wrap: wrap; }
             #filterForm { flex-wrap: wrap; width: 100%; }
             .filter-input { flex: 1; min-width: 120px; }
-            main.p-6 { padding: 14px !important; }
+        }
+
+        @media (max-width: 480px) {
+            .donut-layout { flex-direction: column; align-items: flex-start; }
         }
     </style>
 </head>
@@ -409,33 +415,27 @@
     <!-- Sidebar Placeholder -->
     @include('partials.sidebar')
 
-    <!-- Overlay untuk mobile -->
-    <div id="sidebarOverlay" class="fixed inset-0 z-30 bg-gray-900 bg-opacity-50 lg:hidden hidden"></div>
-
     <!-- Konten Utama -->
-    <div class="lg:ml-64">
+    <div class="lg:ml-64 sipandu-main">
 
         <!-- ═══ HEADER ═══ -->
-        <header class="header-bar sticky top-0 z-20">
-            <div class="flex items-center justify-between px-6 py-3 gap-4">
-                <div class="flex items-center gap-4">
-                    <button id="sidebarToggle" class="text-gray-500 hover:text-gray-700 transition-colors lg:hidden p-2 rounded-xl hover:bg-gray-100">
-                        <i class="fas fa-bars text-lg"></i>
-                    </button>
+        <header class="header-bar lg:sticky lg:top-0 z-20">
+            <div class="flex items-center justify-between flex-wrap px-4 sm:px-6 py-3 gap-3">
+                <div class="flex items-center gap-3 min-w-0">
                     <div>
-                        <h1 class="text-xl font-bold text-gray-900 leading-tight">Laporan & Statistik</h1>
+                        <h1 class="text-lg sm:text-xl font-bold text-gray-900 leading-tight">Laporan & Statistik</h1>
                         <p class="text-xs text-gray-400 font-medium">Pengelolaan Aset Tetap · BPMP Gorontalo</p>
                     </div>
                 </div>
 
                 <!-- Filter & Tanggal -->
-                <div class="flex items-center gap-3 flex-wrap">
-                    <form method="GET" action="{{ route('adminasettetap.laporan') }}" class="flex items-center gap-2" id="filterForm">
+                <div class="flex items-center gap-3 flex-wrap w-full lg:w-auto">
+                    <form method="GET" action="{{ route('adminasettetap.laporan') }}" class="flex items-center flex-wrap w-full sm:w-auto gap-2" id="filterForm">
                         @csrf
-                        <input type="date" name="start_date" value="{{ request('start_date') }}" class="filter-input">
+                        <input type="date" name="start_date" value="{{ request('start_date') }}" class="filter-input flex-1 min-w-[130px]">
                         <span class="text-gray-300 text-sm">–</span>
-                        <input type="date" name="end_date" value="{{ request('end_date') }}" class="filter-input">
-                        <button type="submit" class="filter-btn">
+                        <input type="date" name="end_date" value="{{ request('end_date') }}" class="filter-input flex-1 min-w-[130px]">
+                        <button type="submit" class="filter-btn w-full sm:w-auto justify-center">
                             <i class="fas fa-search" style="font-size:11px"></i>Filter
                         </button>
                     </form>
@@ -448,10 +448,10 @@
         </header>
 
         <!-- ═══ MAIN CONTENT ═══ -->
-        <main class="p-6 space-y-8">
+        <main class="p-4 sm:p-6 space-y-6 sm:space-y-8">
 
             <!-- ── DOWNLOAD SECTION ── -->
-            <div class="dl-section p-8">
+            <div class="dl-section p-5 sm:p-8">
                 <div class="relative z-10">
                     <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-7 gap-4">
                         <div>
@@ -801,16 +801,6 @@
         // Current date
         document.getElementById('currentDate').textContent = new Date().toLocaleDateString('id-ID', {
             weekday: 'short', year: 'numeric', month: 'short', day: 'numeric'
-        });
-
-        // Sidebar Toggle
-        document.getElementById('sidebarToggle')?.addEventListener('click', function() {
-            document.getElementById('sidebar').classList.toggle('-translate-x-full');
-            document.getElementById('sidebarOverlay').classList.toggle('hidden');
-        });
-        document.getElementById('sidebarOverlay')?.addEventListener('click', function() {
-            document.getElementById('sidebar').classList.add('-translate-x-full');
-            this.classList.add('hidden');
         });
 
         // Shared chart defaults
