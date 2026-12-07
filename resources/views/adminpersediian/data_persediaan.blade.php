@@ -143,6 +143,47 @@
   tbody tr { transition: background .15s; }
   tbody tr:hover { background: #F8FAFF; }
 
+  .totals-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .total-strip-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 15px 18px;
+  }
+  .total-strip-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #64748B;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    margin-bottom: 5px;
+  }
+  .total-strip-value {
+    font-size: 21px;
+    font-weight: 800;
+    color: var(--text);
+  }
+  table tfoot tr.row-subtotal td {
+    background: #F8FAFC;
+    font-weight: 700;
+    font-size: 13px;
+    color: #475569;
+    border-top: 1.5px solid #CBD5E1;
+  }
+  table tfoot tr.row-total td {
+    background: #EFF6FF;
+    font-weight: 800;
+    font-size: 13.5px;
+    color: #1E3A8A;
+    border-top: 2px solid #93C5FD;
+    border-bottom: none;
+  }
+
   /* STATUS BADGE */
   .status-badge {
     padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700;
@@ -340,6 +381,21 @@
       </div>
     </div>
 
+    <div class="totals-strip">
+      <div class="total-strip-card">
+        <div class="total-strip-label">Total Jenis Barang</div>
+        <div class="total-strip-value" style="color: var(--blue);">{{ number_format($totals['total_jenis'] ?? $persediaan->total(), 0, ',', '.') }} Item</div>
+      </div>
+      <div class="total-strip-card">
+        <div class="total-strip-label">Total Jumlah Stok</div>
+        <div class="total-strip-value">{{ number_format($totals['total_jumlah'] ?? 0, 0, ',', '.') }} Unit</div>
+      </div>
+      <div class="total-strip-card">
+        <div class="total-strip-label">Total Nilai Persediaan</div>
+        <div class="total-strip-value" style="color: var(--success);">Rp {{ number_format($totals['total_nilai'] ?? 0, 0, ',', '.') }}</div>
+      </div>
+    </div>
+
     <div class="table-card">
       <div class="table-toolbar">
         <form method="GET" action="{{ route('adminpersediaan.data-persediaan') }}" class="search-wrap">
@@ -450,6 +506,30 @@
           </tr>
           @endforelse
         </tbody>
+        @if($persediaan->isNotEmpty())
+        @php
+          $pageJumlah = (int) $persediaan->getCollection()->sum('jumlah');
+          $pageNilai = (float) $persediaan->getCollection()->sum(fn($row) => (float) ($row->getRawOriginal('harga_total') ?? $row->harga_total ?? 0));
+        @endphp
+        <tfoot>
+          @if($persediaan->lastPage() > 1)
+          <tr class="row-subtotal">
+            <td colspan="5" style="text-align: right;">SUBTOTAL HALAMAN INI ({{ $persediaan->count() }} Barang)</td>
+            <td class="font-mono">Rp {{ number_format($pageNilai, 0, ',', '.') }}</td>
+            <td><strong>{{ number_format($pageJumlah, 0, ',', '.') }}</strong></td>
+            <td>Unit</td>
+            <td>-</td>
+          </tr>
+          @endif
+          <tr class="row-total">
+            <td colspan="5" style="text-align: right;">TOTAL KESELURUHAN ({{ number_format($totals['total_jenis'] ?? $persediaan->total(), 0, ',', '.') }} Barang)</td>
+            <td class="font-mono" style="color: #047857;">Rp {{ number_format($totals['total_nilai'] ?? $pageNilai, 0, ',', '.') }}</td>
+            <td><strong>{{ number_format($totals['total_jumlah'] ?? $pageJumlah, 0, ',', '.') }}</strong></td>
+            <td>Unit</td>
+            <td>-</td>
+          </tr>
+        </tfoot>
+        @endif
       </table>
 
       <div class="table-footer">

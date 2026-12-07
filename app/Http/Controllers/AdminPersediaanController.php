@@ -107,10 +107,16 @@ class AdminPersediaanController extends Controller
             $query->where('kode_kategori', $request->kategori);
         }
 
+        $totals = [
+            'total_jenis'  => (clone $query)->count(),
+            'total_jumlah' => (int) ((clone $query)->sum('jumlah') ?? 0),
+            'total_nilai'  => (float) ((clone $query)->sum('harga_total') ?? 0),
+        ];
+
         $persediaan = $query->latest()->paginate(10)->withQueryString();
         $fifoEnabled = PersediaanBatchService::isFifoEnabled();
 
-        return view('adminpersediian.data_persediaan', compact('persediaan', 'fifoEnabled'));
+        return view('adminpersediian.data_persediaan', compact('persediaan', 'fifoEnabled', 'totals'));
     }
 
     /**

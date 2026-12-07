@@ -161,6 +161,7 @@ class LaporanDataPersediaanMonthRangeTest extends TestCase
         $response->assertOk();
         $response->assertSee('Rekap Bulan Februari 2026');
         $response->assertSee('Rekap Bulan Maret 2026');
+        $response->assertSee('TOTAL PERIODE (2 BULAN)');
         $response->assertSee('Kertas A4 80gr');
         $response->assertSee('Tinta Printer Hitam');
         $response->assertDontSee('Spidol Papan Tulis Lama');
@@ -354,10 +355,42 @@ class LaporanDataPersediaanMonthRangeTest extends TestCase
 
         $spreadsheet = IOFactory::load($excel->baseResponse->getFile()->getPathname());
         $this->assertSame(['Rekap Per Bulan', 'Februari 2026', 'Maret 2026'], $spreadsheet->getSheetNames());
+        $summaryRows = $spreadsheet->getSheetByName('Rekap Per Bulan')->toArray();
+        $summaryLastRow = end($summaryRows);
+        $this->assertSame('TOTAL PERIODE (2 BULAN)', $summaryLastRow[1]);
+        $this->assertSame(18, (int) $summaryLastRow[7]);
+        $this->assertSame(1100000, (int) $summaryLastRow[10]);
+
         $febSheetRows = $spreadsheet->getSheetByName('Februari 2026')->toArray();
         $febSerialized = json_encode($febSheetRows);
         $this->assertStringContainsString('Kertas A4 80gr', $febSerialized);
         $this->assertStringNotContainsString('Tinta Printer Hitam', $febSerialized);
+        $febLastRow = end($febSheetRows);
+        $this->assertSame('TOTAL FEBRUARI 2026', $febLastRow[2]);
+        $this->assertSame(14, (int) $febLastRow[8]);
+        $this->assertSame(700000, (int) $febLastRow[11]);
+
+        // Verifikasi ringkasan & baris total pada halaman Data Persediaan (tanpa dan dengan filter kategori)
+        $masterAll = $this->actingAs($admin)->get(route('adminpersediaan.data-persediaan'));
+        $masterAll->assertOk();
+        $masterAll->assertSee('TOTAL KESELURUHAN (3 Barang)');
+        $masterAll->assertSee('Rp 1.000.000');
+        $masterAll->assertViewHas('totals', function (array $totals) {
+            return $totals['total_jenis'] === 3
+                && $totals['total_jumlah'] === 16
+                && (int) $totals['total_nilai'] === 1000000;
+        });
+
+        $masterFiltered = $this->actingAs($admin)->get(route('adminpersediaan.data-persediaan', [
+            'kategori' => 'CTR',
+        ]));
+        $masterFiltered->assertOk();
+        $masterFiltered->assertSee('TOTAL KESELURUHAN (1 Barang)');
+        $masterFiltered->assertViewHas('totals', function (array $totals) {
+            return $totals['total_jenis'] === 1
+                && $totals['total_jumlah'] === 4
+                && (int) $totals['total_nilai'] === 400000;
+        });
 
         // Download Excel single-bulan -> hanya 1 worksheet bulan terkait
         $singleExcel = $this->actingAs($admin)->get(route('adminpersediaan.laporan-data-persediaan.excel', [

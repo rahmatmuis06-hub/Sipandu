@@ -2,20 +2,17 @@
 
 namespace App\Exports\Sheets;
 
-use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class LaporanDataPersediaanMonthSheet implements FromCollection, WithHeadings, WithMapping, WithStyles, ShouldAutoSize, WithTitle
+class LaporanDataPersediaanMonthSheet implements FromArray, WithHeadings, WithStyles, ShouldAutoSize, WithTitle
 {
     protected array $recap;
-    protected int $rowNumber = 0;
 
     public function __construct(array $recap)
     {
@@ -27,11 +24,6 @@ class LaporanDataPersediaanMonthSheet implements FromCollection, WithHeadings, W
         $clean = str_replace(['*', ':', '/', '\\', '?', '[', ']'], '', (string) ($this->recap['label'] ?? $this->recap['bulan']));
 
         return mb_substr($clean, 0, 31);
-    }
-
-    public function collection(): Collection
-    {
-        return collect($this->recap['items'] ?? []);
     }
 
     public function headings(): array
@@ -53,28 +45,52 @@ class LaporanDataPersediaanMonthSheet implements FromCollection, WithHeadings, W
         ];
     }
 
-    public function map($item): array
+    public function array(): array
     {
-        return [
-            ++$this->rowNumber,
-            $item->kode_unik_barang,
-            $item->nama_barang ?? '-',
-            $item->kategori ?? '-',
-            $item->satuan ?? '-',
-            (int) ($item->saldo_awal ?? 0),
-            (int) ($item->masuk_periode ?? 0),
-            (int) ($item->keluar_periode ?? 0),
-            (int) ($item->stok_akhir ?? 0),
-            $item->status_stok ?? 'Tersedia',
-            (float) ($item->harga_satuan ?? 0),
-            (float) ($item->nilai_akhir ?? 0),
-            $this->recap['label'] ?? $this->recap['bulan'],
+        $rows = [];
+        $items = collect($this->recap['items'] ?? []);
+
+        foreach ($items->values() as $idx => $item) {
+            $rows[] = [
+                $idx + 1,
+                $item->kode_unik_barang,
+                $item->nama_barang ?? '-',
+                $item->kategori ?? '-',
+                $item->satuan ?? '-',
+                (int) ($item->saldo_awal ?? 0),
+                (int) ($item->masuk_periode ?? 0),
+                (int) ($item->keluar_periode ?? 0),
+                (int) ($item->stok_akhir ?? 0),
+                $item->status_stok ?? 'Tersedia',
+                (float) ($item->harga_satuan ?? 0),
+                (float) ($item->nilai_akhir ?? 0),
+                $this->recap['label'] ?? $this->recap['bulan'],
+            ];
+        }
+
+        $label = (string) ($this->recap['label'] ?? $this->recap['bulan']);
+        $rows[] = [
+            '',
+            '',
+            'TOTAL ' . strtoupper($label),
+            '',
+            '',
+            (int) ($this->recap['total_saldo_awal'] ?? 0),
+            (int) ($this->recap['total_masuk'] ?? 0),
+            (int) ($this->recap['total_keluar'] ?? 0),
+            (int) ($this->recap['total_stok_akhir'] ?? 0),
+            '',
+            '',
+            (float) ($this->recap['total_nilai_akhir'] ?? 0),
+            $label,
         ];
+
+        return $rows;
     }
 
     public function styles(Worksheet $sheet): array
     {
-        return [
+        $styles = [
             1 => [
                 'font' => [
                     'bold'  => true,
@@ -86,5 +102,21 @@ class LaporanDataPersediaanMonthSheet implements FromCollection, WithHeadings, W
                 ],
             ],
         ];
+
+        $lastRow = $sheet->getHighestRow();
+        if ($lastRow > 1) {
+            $styles[$lastRow] = [
+                'font' => [
+                    'bold'  => true,
+                    'color' => ['argb' => 'FF1E3A8A'],
+                ],
+                'fill' => [
+                    'fillType'   => Fill::FILL_SOLID,
+                    'startColor' => ['argb' => 'FFEFF6FF'],
+                ],
+            ];
+        }
+
+        return $styles;
     }
 }

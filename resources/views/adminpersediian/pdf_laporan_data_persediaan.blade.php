@@ -239,6 +239,17 @@
             </tr>
             @endforeach
         </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="2" class="text-right">TOTAL PERIODE ({{ count($monthlyRecaps) }} BULAN)</td>
+                <td class="text-center">{{ number_format($stats['total_jenis'] ?? 0, 0, ',', '.') }}</td>
+                <td class="text-center mono">{{ number_format($monthlyRecaps[0]['total_saldo_awal'] ?? 0, 0, ',', '.') }}</td>
+                <td class="text-center text-green">+{{ number_format($stats['total_masuk_periode'] ?? 0, 0, ',', '.') }}</td>
+                <td class="text-center text-red">-{{ number_format($stats['total_keluar_periode'] ?? 0, 0, ',', '.') }}</td>
+                <td class="text-center">{{ number_format($stats['total_stok'] ?? 0, 0, ',', '.') }}</td>
+                <td class="text-right mono">Rp {{ number_format($stats['total_nilai'] ?? 0, 0, ',', '.') }}</td>
+            </tr>
+        </tfoot>
     </table>
     @endif
 
