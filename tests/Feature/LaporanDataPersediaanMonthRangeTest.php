@@ -316,11 +316,19 @@ class LaporanDataPersediaanMonthRangeTest extends TestCase
         $admin = User::factory()->create(['role' => 'adminpersediaan', 'is_active' => true]);
         $this->seedInventoryDataset($admin);
 
-        // Tombol Unduh PDF & Excel muncul di halaman Data Persediaan dan Laporan Data Persediaan
-        $dataPage = $this->actingAs($admin)->get(route('adminpersediaan.data-persediaan'));
+        // Tombol & modal pemilih rentang bulan Unduh PDF/Excel muncul di Data Persediaan serta meneruskan filter aktif
+        $dataPage = $this->actingAs($admin)->get(route('adminpersediaan.data-persediaan', [
+            'search'   => 'Tinta',
+            'kategori' => 'CTR',
+        ]));
         $dataPage->assertOk();
         $dataPage->assertSee(route('adminpersediaan.laporan-data-persediaan.pdf'), false);
         $dataPage->assertSee(route('adminpersediaan.laporan-data-persediaan.excel'), false);
+        $dataPage->assertSee('id="downloadLaporanModal"', false);
+        $dataPage->assertSee('name="bulan_mulai"', false);
+        $dataPage->assertSee('name="bulan_selesai"', false);
+        $dataPage->assertSee('name="search" value="Tinta"', false);
+        $dataPage->assertSee('name="kode_kategori" value="CTR"', false);
 
         $reportPage = $this->actingAs($admin)->get(route('adminpersediaan.laporan-data-persediaan'));
         $reportPage->assertOk();

@@ -94,10 +94,18 @@ class LaporanDataAsetTetapDownloadTest extends TestCase
         $report->assertSee(route('adminasettetap.laporan-data-aset-tetap.pdf'), false);
         $report->assertSee(route('adminasettetap.laporan-data-aset-tetap.excel'), false);
 
-        $dataPage = $this->actingAs($adminAset)->get(route('adminasettetap.data-aset-tetap'));
+        $dataPage = $this->actingAs($adminAset)->get(route('adminasettetap.data-aset-tetap', [
+            'search'  => 'Dell',
+            'kondisi' => 'Baik',
+        ]));
         $dataPage->assertOk();
         $dataPage->assertSee(route('adminasettetap.laporan-data-aset-tetap.pdf'), false);
         $dataPage->assertSee(route('adminasettetap.laporan-data-aset-tetap.excel'), false);
+        $dataPage->assertSee('id="modal-download-laporan"', false);
+        $dataPage->assertSee('name="bulan_mulai"', false);
+        $dataPage->assertSee('name="bulan_selesai"', false);
+        $dataPage->assertSee('name="search" value="Dell"', false);
+        $dataPage->assertSee('name="kondisi" value="Baik"', false);
 
         $analyticPage = $this->actingAs($adminAset)->get(route('adminasettetap.laporan'));
         $analyticPage->assertOk();

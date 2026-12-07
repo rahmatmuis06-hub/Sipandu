@@ -735,18 +735,18 @@
                     <p>{{ $asetTetap->total() }} data ditemukan</p>
                 </div>
                 <div class="header-actions">
-                    <a href="{{ route('adminasettetap.laporan-data-aset-tetap.pdf', request()->query()) }}" class="btn-import" target="_blank" style="text-decoration:none; background:#fff7ed; color:#c2410c; border-color:#fdba74;">
+                    <button type="button" onclick="openDownloadAsetModal('pdf')" class="btn-import" style="background:#fff7ed; color:#c2410c; border-color:#fdba74;">
                         <svg viewBox="0 0 24 24">
                             <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
                         </svg>
                         Unduh PDF
-                    </a>
-                    <a href="{{ route('adminasettetap.laporan-data-aset-tetap.excel', request()->query()) }}" class="btn-import" style="text-decoration:none; background:#ecfdf5; color:#047857; border-color:#6ee7b7;">
+                    </button>
+                    <button type="button" onclick="openDownloadAsetModal('excel')" class="btn-import" style="background:#ecfdf5; color:#047857; border-color:#6ee7b7;">
                         <svg viewBox="0 0 24 24">
                             <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm1.5 14.5h-2l-1.5-2.3-1.5 2.3h-2l2.5-3.5L8.7 9.5h2l1.3 2 1.3-2h2l-2.3 3.5 2.5 3.5zM13 9V3.5L18.5 9H13z"/>
                         </svg>
                         Unduh Excel
-                    </a>
+                    </button>
                     <button class="btn-import" onclick="openModal('modal-pilih-kerusakan')" style="background:#fef2f2; color:#dc2626; border:1px solid #fecaca;">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
@@ -1174,6 +1174,60 @@
         </div>
     </main>
 
+    {{-- MODAL UNDUH LAPORAN RENTANG BULAN --}}
+    <div id="modal-download-laporan" class="modal-overlay">
+        <div class="modal" style="max-width: 500px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
+                <div>
+                    <h2 class="modal-title" style="margin-bottom:4px;">Unduh Laporan Data Aset Tetap</h2>
+                    <p style="font-size:12.5px; color:var(--muted);">Pilih rentang bulan laporan yang ingin diunduh</p>
+                </div>
+                <button type="button" onclick="closeModal('modal-download-laporan')" style="width:32px; height:32px; border-radius:8px; border:1.5px solid var(--border); background:var(--surface); display:flex; align-items:center; justify-content:center; cursor:pointer; font-weight:700; color:var(--muted);">✕</button>
+            </div>
+
+            <form id="downloadLaporanAsetForm"
+                  method="GET"
+                  action="{{ route('adminasettetap.laporan-data-aset-tetap.pdf') }}"
+                  target="_blank"
+                  data-pdf-url="{{ route('adminasettetap.laporan-data-aset-tetap.pdf') }}"
+                  data-excel-url="{{ route('adminasettetap.laporan-data-aset-tetap.excel') }}">
+                @if(request('search'))
+                    <input type="hidden" name="search" value="{{ request('search') }}">
+                @endif
+                @if(request('kondisi'))
+                    <input type="hidden" name="kondisi" value="{{ request('kondisi') }}">
+                @endif
+
+                <div class="form-row" style="margin-bottom:14px;">
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label class="form-label" for="dlAsetBulanMulai">Bulan Mulai</label>
+                        <input type="month" id="dlAsetBulanMulai" name="bulan_mulai" class="form-input" value="{{ now()->format('Y-m') }}" max="{{ now()->format('Y-m') }}">
+                    </div>
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label class="form-label" for="dlAsetBulanSelesai">Bulan Selesai</label>
+                        <input type="month" id="dlAsetBulanSelesai" name="bulan_selesai" class="form-input" value="{{ now()->format('Y-m') }}" min="{{ now()->format('Y-m') }}">
+                    </div>
+                </div>
+
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+                    <button type="button" onclick="setAsetDownloadRange('{{ now()->format('Y-m') }}', '{{ now()->format('Y-m') }}')" style="padding:6px 12px; border-radius:8px; border:1px solid #FDBA74; background:#FFF7ED; color:#C2410C; font-size:12px; font-weight:700; cursor:pointer;">Bulan Ini</button>
+                    <button type="button" onclick="setAsetDownloadRange('{{ now()->subMonthsNoOverflow(2)->format('Y-m') }}', '{{ now()->format('Y-m') }}')" style="padding:6px 12px; border-radius:8px; border:1px solid #C7D2FE; background:#EEF2FF; color:#3730A3; font-size:12px; font-weight:700; cursor:pointer;">3 Bulan Terakhir</button>
+                    <button type="button" onclick="setAsetDownloadRange('', '')" style="padding:6px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:#475569; font-size:12px; font-weight:700; cursor:pointer;">Semua Periode</button>
+                </div>
+
+                <div style="padding:11px 14px; border-radius:10px; background:#F8FAFC; border:1px solid var(--border); font-size:12px; color:#475569; line-height:1.5; margin-bottom:20px;">
+                    Setiap bulan direkap terpisah (PDF per halaman bulan, Excel per sheet bulan) tanpa tercampur data bulan berikutnya.
+                </div>
+
+                <div class="btn-group" style="flex-wrap:wrap;">
+                    <button type="button" class="btn btn-secondary" style="padding:10px 18px;" onclick="closeModal('modal-download-laporan')">Batal</button>
+                    <button type="button" id="btnSubmitDlAsetPdf" class="btn" style="background:linear-gradient(135deg,#EA580C,#C2410C); color:white; padding:10px 18px;" onclick="submitDownloadAset('pdf')">Unduh PDF</button>
+                    <button type="button" id="btnSubmitDlAsetExcel" class="btn" style="background:linear-gradient(135deg,#059669,#047857); color:white; padding:10px 18px;" onclick="submitDownloadAset('excel')">Unduh Excel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     {{-- MODAL IMPORT EXCEL --}}
     <div id="modal-import" class="modal-overlay">
         <div class="modal">
@@ -1445,9 +1499,61 @@
         }
 
         function closeModal(modalId) {
-            document.getElementById(modalId).classList.remove('show');
+            const el = document.getElementById(modalId);
+            if (el) {
+                el.classList.remove('show');
+            }
             document.body.style.overflow = 'auto';
         }
+
+        function setAsetDownloadRange(startYm, endYm) {
+            const startInput = document.getElementById('dlAsetBulanMulai');
+            const endInput = document.getElementById('dlAsetBulanSelesai');
+            if (!startInput || !endInput) return;
+            startInput.value = startYm || '';
+            endInput.value = endYm || '';
+            endInput.min = startInput.value || '';
+            startInput.max = endInput.value || '';
+        }
+
+        function openDownloadAsetModal(defaultFormat = 'pdf') {
+            const btnPdf = document.getElementById('btnSubmitDlAsetPdf');
+            const btnExcel = document.getElementById('btnSubmitDlAsetExcel');
+            if (btnPdf && btnExcel) {
+                btnPdf.style.boxShadow = defaultFormat === 'pdf' ? '0 0 0 3px rgba(234,88,12,0.28)' : 'none';
+                btnExcel.style.boxShadow = defaultFormat === 'excel' ? '0 0 0 3px rgba(5,150,105,0.28)' : 'none';
+            }
+            openModal('modal-download-laporan');
+        }
+
+        function submitDownloadAset(format) {
+            const form = document.getElementById('downloadLaporanAsetForm');
+            if (!form) return;
+            form.action = format === 'excel' ? form.dataset.excelUrl : form.dataset.pdfUrl;
+            form.target = format === 'pdf' ? '_blank' : '_self';
+            form.submit();
+            closeModal('modal-download-laporan');
+        }
+
+        (function () {
+            const startInput = document.getElementById('dlAsetBulanMulai');
+            const endInput = document.getElementById('dlAsetBulanSelesai');
+            if (!startInput || !endInput) return;
+
+            startInput.addEventListener('change', function () {
+                endInput.min = this.value || '';
+                if (this.value && endInput.value && endInput.value < this.value) {
+                    endInput.value = this.value;
+                }
+            });
+
+            endInput.addEventListener('change', function () {
+                startInput.max = this.value || '';
+                if (this.value && startInput.value && startInput.value > this.value) {
+                    startInput.value = this.value;
+                }
+            });
+        })();
 
         // FUNGSI JS UNTUK SHOW/HIDE FORM KENDARAAN BERDASARKAN KATEGORI YANG DIKETIK
         function toggleKendaraanFields(inputElement, containerId) {

@@ -313,18 +313,18 @@
         <p>{{ $persediaan->total() }} data ditemukan</p>
       </div>
       <div class="header-actions">
-        <a href="{{ route('adminpersediaan.laporan-data-persediaan.pdf', request()->query()) }}" class="btn-import" target="_blank" style="text-decoration:none; color:#1D4ED8; border-color:#93C5FD; background:#EFF6FF;">
+        <button type="button" onclick="openDownloadLaporanModal('pdf')" class="btn-import" style="color:#1D4ED8; border-color:#93C5FD; background:#EFF6FF;">
           <svg viewBox="0 0 24 24">
             <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>
           </svg>
           Unduh PDF
-        </a>
-        <a href="{{ route('adminpersediaan.laporan-data-persediaan.excel', request()->query()) }}" class="btn-import" style="text-decoration:none; color:#047857; border-color:#6EE7B7; background:#ECFDF5;">
+        </button>
+        <button type="button" onclick="openDownloadLaporanModal('excel')" class="btn-import" style="color:#047857; border-color:#6EE7B7; background:#ECFDF5;">
           <svg viewBox="0 0 24 24">
             <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm1.5 14.5h-2l-1.5-2.3-1.5 2.3h-2l2.5-3.5L8.7 9.5h2l1.3 2 1.3-2h2l-2.3 3.5 2.5 3.5zM13 9V3.5L18.5 9H13z"/>
           </svg>
           Unduh Excel
-        </a>
+        </button>
         <button onclick="openModal('importModal')" class="btn-import">
           <svg viewBox="0 0 24 24">
             <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>
@@ -616,6 +616,60 @@
   </div>
 </div>
 
+{{-- MODAL UNDUH LAPORAN RENTANG BULAN --}}
+<div id="downloadLaporanModal" class="modal-overlay">
+  <div class="modal" style="max-width: 500px;">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
+      <div>
+        <h2 class="modal-title" style="margin-bottom:4px;">Unduh Laporan Data Persediaan</h2>
+        <p style="font-size:12.5px; color:var(--muted);">Pilih rentang bulan laporan yang ingin diunduh</p>
+      </div>
+      <button type="button" onclick="closeModal('downloadLaporanModal')" style="width:32px; height:32px; border-radius:8px; border:1.5px solid var(--border); background:var(--surface); display:flex; align-items:center; justify-content:center; cursor:pointer; font-weight:700; color:var(--muted);">✕</button>
+    </div>
+
+    <form id="downloadLaporanPersediaanForm"
+          method="GET"
+          action="{{ route('adminpersediaan.laporan-data-persediaan.pdf') }}"
+          target="_blank"
+          data-pdf-url="{{ route('adminpersediaan.laporan-data-persediaan.pdf') }}"
+          data-excel-url="{{ route('adminpersediaan.laporan-data-persediaan.excel') }}">
+      @if(request('search'))
+        <input type="hidden" name="search" value="{{ request('search') }}">
+      @endif
+      @if(request('kategori'))
+        <input type="hidden" name="kode_kategori" value="{{ request('kategori') }}">
+      @endif
+
+      <div class="form-row" style="margin-bottom:14px;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="dlPersediaanBulanMulai">Bulan Mulai</label>
+          <input type="month" id="dlPersediaanBulanMulai" name="bulan_mulai" class="form-input" value="{{ now()->format('Y-m') }}" max="{{ now()->format('Y-m') }}">
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="dlPersediaanBulanSelesai">Bulan Selesai</label>
+          <input type="month" id="dlPersediaanBulanSelesai" name="bulan_selesai" class="form-input" value="{{ now()->format('Y-m') }}" min="{{ now()->format('Y-m') }}">
+        </div>
+      </div>
+
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+        <button type="button" onclick="setPersediaanDownloadRange('{{ now()->format('Y-m') }}', '{{ now()->format('Y-m') }}')" style="padding:6px 12px; border-radius:8px; border:1px solid #BFDBFE; background:#EFF6FF; color:#1E40AF; font-size:12px; font-weight:700; cursor:pointer;">Bulan Ini</button>
+        <button type="button" onclick="setPersediaanDownloadRange('{{ now()->subMonthsNoOverflow(2)->format('Y-m') }}', '{{ now()->format('Y-m') }}')" style="padding:6px 12px; border-radius:8px; border:1px solid #C7D2FE; background:#EEF2FF; color:#3730A3; font-size:12px; font-weight:700; cursor:pointer;">3 Bulan Terakhir</button>
+        <button type="button" onclick="setPersediaanDownloadRange('', '')" style="padding:6px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:#475569; font-size:12px; font-weight:700; cursor:pointer;">Semua Periode</button>
+      </div>
+
+      <div style="padding:11px 14px; border-radius:10px; background:#F8FAFC; border:1px solid var(--border); font-size:12px; color:#475569; line-height:1.5; margin-bottom:20px;">
+        Setiap bulan direkap terpisah (PDF per halaman bulan, Excel per sheet bulan) tanpa tercampur data bulan berikutnya.
+      </div>
+
+      <div class="btn-group" style="justify-content:flex-end; display:flex; gap:10px; flex-wrap:wrap;">
+        <button type="button" class="btn" style="background:var(--bg); color:var(--text); border:1.5px solid var(--border); padding:10px 18px;" onclick="closeModal('downloadLaporanModal')">Batal</button>
+        <button type="button" id="btnSubmitDlPersediaanPdf" class="btn" style="background:linear-gradient(135deg,#2563EB,#1E40AF); color:white; padding:10px 18px;" onclick="submitDownloadPersediaan('pdf')">Unduh PDF</button>
+        <button type="button" id="btnSubmitDlPersediaanExcel" class="btn" style="background:linear-gradient(135deg,#059669,#047857); color:white; padding:10px 18px;" onclick="submitDownloadPersediaan('excel')">Unduh Excel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 {{-- MODAL IMPORT EXCEL --}}
 <div id="importModal" class="modal-overlay">
   <div class="modal" style="max-width: 480px;">
@@ -809,6 +863,55 @@ function closeModal(modalId = null) {
   document.body.style.overflow = '';
   if (modalId === 'editModal') document.getElementById('editForm').reset();
 }
+
+function setPersediaanDownloadRange(startYm, endYm) {
+  const startInput = document.getElementById('dlPersediaanBulanMulai');
+  const endInput = document.getElementById('dlPersediaanBulanSelesai');
+  if (!startInput || !endInput) return;
+  startInput.value = startYm || '';
+  endInput.value = endYm || '';
+  endInput.min = startInput.value || '';
+  startInput.max = endInput.value || '';
+}
+
+function openDownloadLaporanModal(defaultFormat = 'pdf') {
+  const btnPdf = document.getElementById('btnSubmitDlPersediaanPdf');
+  const btnExcel = document.getElementById('btnSubmitDlPersediaanExcel');
+  if (btnPdf && btnExcel) {
+    btnPdf.style.boxShadow = defaultFormat === 'pdf' ? '0 0 0 3px rgba(37,99,235,0.28)' : 'none';
+    btnExcel.style.boxShadow = defaultFormat === 'excel' ? '0 0 0 3px rgba(5,150,105,0.28)' : 'none';
+  }
+  openModal('downloadLaporanModal');
+}
+
+function submitDownloadPersediaan(format) {
+  const form = document.getElementById('downloadLaporanPersediaanForm');
+  if (!form) return;
+  form.action = format === 'excel' ? form.dataset.excelUrl : form.dataset.pdfUrl;
+  form.target = format === 'pdf' ? '_blank' : '_self';
+  form.submit();
+  closeModal('downloadLaporanModal');
+}
+
+(function () {
+  const startInput = document.getElementById('dlPersediaanBulanMulai');
+  const endInput = document.getElementById('dlPersediaanBulanSelesai');
+  if (!startInput || !endInput) return;
+
+  startInput.addEventListener('change', function () {
+    endInput.min = this.value || '';
+    if (this.value && endInput.value && endInput.value < this.value) {
+      endInput.value = this.value;
+    }
+  });
+
+  endInput.addEventListener('change', function () {
+    startInput.max = this.value || '';
+    if (this.value && startInput.value && startInput.value > this.value) {
+      startInput.value = this.value;
+    }
+  });
+})();
 
 // 🔥 UTILITY FUNCTIONS
 function getRawNumber(selector) {
