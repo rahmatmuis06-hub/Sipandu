@@ -1200,7 +1200,7 @@ class PegawaiController extends Controller
         $this->ensureBarangLainnyaTable();
 
         $peminjamanAktif = PeminjamanBarangLainnya::where('user_id', Auth::id())
-            ->whereIn('status', ['disetujui', 'proses_pengembalian'])
+            ->where('status', 'disetujui')
             ->latest()
             ->get();
 
@@ -1219,40 +1219,78 @@ class PegawaiController extends Controller
         $request->validate([
             'peminjaman_barang_lainnya_id' => 'required|exists:peminjaman_barang_lainnya,id',
             'tanggal_pengembalian_aktual'  => 'required|date',
+            'jam_pengembalian'             => 'nullable|string|max:10',
             'jumlah_dikembalikan'          => 'required|integer|min:1',
-            'kondisi_barang'               => 'required|string',
+            'kondisi_barang'               => 'required|in:baik,rusak-ringan,rusak-berat,hilang',
             'foto_sesudah'                 => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
+            'catatan'                      => 'nullable|string|max:1000',
         ]);
 
-        $peminjaman = PeminjamanBarangLainnya::where('user_id', Auth::id())
-            ->whereIn('status', ['disetujui', 'proses_pengembalian'])
-            ->findOrFail($request->peminjaman_barang_lainnya_id);
-
-        $fotoPath = null;
-        if ($request->hasFile('foto_sesudah')) {
-            $fotoPath = $request->file('foto_sesudah')->store('foto_pengembalian_lainnya', 'public');
-        }
+        $jamInput = trim((string) ($request->jam_pengembalian ?? '00:00:00'));
+        $tanggalAktual = \Carbon\Carbon::parse($request->tanggal_pengembalian_aktual)
+            ->setTimeFromTimeString(preg_match('/^\d{1,2}:\d{2}(:\d{2})?$/', $jamInput) ? $jamInput : '00:00:00')
+            ->format('Y-m-d H:i:s');
 
         $statusMap = [
             'baik'         => 'lengkap',
             'rusak-ringan' => 'rusak_ringan',
             'rusak-berat'  => 'rusak_berat',
-            'hilang'       => 'hilang'
+            'hilang'       => 'hilang',
         ];
 
-        PengembalianBarangLainnya::create([
-            'peminjaman_barang_lainnya_id' => $peminjaman->id,
-            'user_id'                      => Auth::id(),
-            'tanggal_pengembalian_aktual'  => $request->tanggal_pengembalian_aktual . ' ' . ($request->jam_pengembalian ?? '00:00:00'),
-            'jumlah_dikembalikan'          => $request->jumlah_dikembalikan,
-            'kondisi_barang'               => $request->kondisi_barang,
-            'status_pengembalian'          => $statusMap[$request->kondisi_barang] ?? 'lengkap',
-            'catatan'                      => $request->catatan,
-            'foto_sesudah'                 => $fotoPath,
-            'status_verifikasi'            => 'pending',
-        ]);
+        $fotoPath = null;
 
-        $peminjaman->update(['status' => 'proses_pengembalian']);
+        try {
+            $error = DB::transaction(function () use ($request, $tanggalAktual, $statusMap, &$fotoPath) {
+                $peminjaman = PeminjamanBarangLainnya::where('user_id', Auth::id())
+                    ->whereKey($request->peminjaman_barang_lainnya_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$peminjaman) {
+                    return 'Data peminjaman barang lainnya tidak ditemukan.';
+                }
+
+                if ($peminjaman->status !== 'disetujui') {
+                    return 'Peminjaman ini sudah dalam proses pengembalian atau tidak dapat dikembalikan lagi (status saat ini: ' . $peminjaman->status . ').';
+                }
+
+                if ((int) $request->jumlah_dikembalikan > (int) $peminjaman->jumlah) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'jumlah_dikembalikan' => "Jumlah yang dikembalikan tidak boleh melebihi jumlah dipinjam ({$peminjaman->jumlah}).",
+                    ]);
+                }
+
+                if ($request->hasFile('foto_sesudah')) {
+                    $fotoPath = $request->file('foto_sesudah')->store('foto_pengembalian_lainnya', 'public');
+                }
+
+                PengembalianBarangLainnya::create([
+                    'peminjaman_barang_lainnya_id' => $peminjaman->id,
+                    'user_id'                      => Auth::id(),
+                    'tanggal_pengembalian_aktual'  => $tanggalAktual,
+                    'jumlah_dikembalikan'          => (int) $request->jumlah_dikembalikan,
+                    'kondisi_barang'               => $request->kondisi_barang,
+                    'status_pengembalian'          => $statusMap[$request->kondisi_barang] ?? 'lengkap',
+                    'catatan'                      => $request->catatan,
+                    'foto_sesudah'                 => $fotoPath,
+                    'status_verifikasi'            => 'pending',
+                ]);
+
+                $peminjaman->update(['status' => 'proses_pengembalian']);
+
+                return null;
+            });
+        } catch (\Throwable $e) {
+            if ($fotoPath) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($fotoPath);
+            }
+            throw $e;
+        }
+
+        if ($error !== null) {
+            return back()->with('error', $error);
+        }
 
         return back()->with('success', 'Laporan pengembalian barang lainnya berhasil dikirim dan menunggu verifikasi Admin!');
     }
@@ -1272,16 +1310,34 @@ class PegawaiController extends Controller
     {
         $this->ensureBarangLainnyaTable();
 
-        $pengembalian = PengembalianBarangLainnya::where('user_id', Auth::id())->findOrFail($id);
-        if ($pengembalian->status_verifikasi === 'pending') {
-            $pengembalian->peminjamanBarangLainnya->update(['status' => 'disetujui']);
+        $error = DB::transaction(function () use ($id) {
+            $pengembalian = PengembalianBarangLainnya::where('user_id', Auth::id())
+                ->whereKey($id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($pengembalian->status_verifikasi !== 'pending') {
+                return 'Laporan yang sudah diverifikasi tidak dapat dibatalkan.';
+            }
+
+            $pengembalian->peminjamanBarangLainnya()
+                ->lockForUpdate()
+                ->first()
+                ?->update(['status' => 'disetujui']);
+
             $pengembalian->update([
                 'status_verifikasi' => 'dibatalkan',
-                'updated_at'        => now()
+                'updated_at'        => now(),
             ]);
-            return back()->with('success', 'Laporan pengembalian berhasil dibatalkan.');
+
+            return null;
+        });
+
+        if ($error !== null) {
+            return back()->with('error', $error);
         }
-        return back()->with('error', 'Laporan yang sudah diverifikasi tidak dapat dibatalkan.');
+
+        return back()->with('success', 'Laporan pengembalian berhasil dibatalkan.');
     }
 
     /**
@@ -1318,7 +1374,7 @@ class PegawaiController extends Controller
                     $table->date('tanggal_pinjam');
                     $table->date('tanggal_kembali')->nullable();
                     $table->text('keperluan')->nullable();
-                    $table->string('status', 50)->default('pending');
+                    $table->string('status', 100)->default('pending');
                     $table->text('catatan_admin')->nullable();
                     $table->unsignedBigInteger('approved_by')->nullable();
                     $table->timestamps();
@@ -1327,6 +1383,11 @@ class PegawaiController extends Controller
                     $table->index('barang_lainnya_id');
                     $table->index('status');
                 });
+            } elseif (DB::connection()->getDriverName() === 'mysql' && Schema::hasColumn('peminjaman_barang_lainnya', 'status')) {
+                $statusColumn = DB::selectOne("SHOW COLUMNS FROM peminjaman_barang_lainnya LIKE 'status'");
+                if ($statusColumn && str_starts_with(strtolower((string) ($statusColumn->Type ?? '')), 'enum(')) {
+                    DB::statement("ALTER TABLE peminjaman_barang_lainnya MODIFY COLUMN status VARCHAR(100) NOT NULL DEFAULT 'pending'");
+                }
             }
 
             if (!Schema::hasTable('pengembalian_barang_lainnya')) {
