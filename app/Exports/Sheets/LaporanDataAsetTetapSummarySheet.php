@@ -5,6 +5,7 @@ namespace App\Exports\Sheets;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
@@ -12,7 +13,7 @@ use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class LaporanDataAsetTetapSummarySheet implements FromCollection, WithHeadings, WithMapping, WithStyles, ShouldAutoSize, WithTitle
+class LaporanDataAsetTetapSummarySheet implements FromCollection, WithHeadings, WithMapping, WithStyles, ShouldAutoSize, WithTitle, WithColumnFormatting
 {
     protected array $monthlyRecaps;
     protected int $rowNumber = 0;
@@ -79,6 +80,13 @@ class LaporanDataAsetTetapSummarySheet implements FromCollection, WithHeadings, 
                     'startColor' => ['argb' => 'FFC2410C'],
                 ],
             ],
+        ];
+    }
+
+    public function columnFormats(): array
+    {
+        return [
+            'K' => '"Rp "#,##0',
         ];
     }
 }

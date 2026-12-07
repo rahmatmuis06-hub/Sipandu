@@ -4,13 +4,14 @@ namespace App\Exports\Sheets;
 
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class LaporanDataPersediaanSummarySheet implements FromArray, WithHeadings, WithStyles, ShouldAutoSize, WithTitle
+class LaporanDataPersediaanSummarySheet implements FromArray, WithHeadings, WithStyles, ShouldAutoSize, WithTitle, WithColumnFormatting
 {
     protected array $monthlyRecaps;
 
@@ -124,5 +125,12 @@ class LaporanDataPersediaanSummarySheet implements FromArray, WithHeadings, With
         }
 
         return $styles;
+    }
+
+    public function columnFormats(): array
+    {
+        return [
+            'K' => '"Rp "#,##0',
+        ];
     }
 }

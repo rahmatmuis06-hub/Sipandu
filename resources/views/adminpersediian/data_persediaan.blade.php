@@ -426,6 +426,7 @@
             <th>Kategori</th>
             <th>Nama Barang</th>
             <th>Tanggal Perolehan</th>
+            <th>Harga Satuan</th>
             <th>Harga Total</th>
             <th>Jumlah</th>
             <th>Satuan</th>
@@ -474,6 +475,7 @@
             <td>{{ $item->kategori }}</td>
             <td>{{ Str::limit($item->nama_barang, 30) }}</td>
             <td>{{ $item->tanggal_masuk->format('d/m/Y') }}</td>
+            <td class="font-mono">{{ $item->harga_satuan_format }}</td>
             <td class="font-mono font-semibold text-green-600">{{ $item->harga_total_format }}</td>
             <td><strong class="text-lg">{{ number_format($item->jumlah) }}</strong></td>
             <td>{{ $item->satuan }}</td>
@@ -497,7 +499,7 @@
           </tr>
           @empty
           <tr>
-            <td colspan="9" style="text-align: center; padding: 60px; color: var(--muted);">
+            <td colspan="10" style="text-align: center; padding: 60px; color: var(--muted);">
               <svg width="64" height="64" viewBox="0 0 24 24" fill="currentColor" style="margin: 0 auto 16px; opacity: 0.5;">
                 <path d="M7 18c0 1.1.9 2 2 2h6c1.1 0 2-.9 2-2V8H7v10zm2-8h6v6h-6v-6zm0-2V4h6v4h-6zM5 8V5h2V3H5V1H3v2H1v1.99L3 8h2zm16 6V8c0-1.1-.9-2-2-2h-1v2h1v2h1v1h-1v2h1c1.1 0 2-.9 2-2z"/>
               </svg>
@@ -514,7 +516,7 @@
         <tfoot>
           @if($persediaan->lastPage() > 1)
           <tr class="row-subtotal">
-            <td colspan="5" style="text-align: right;">SUBTOTAL HALAMAN INI ({{ $persediaan->count() }} Barang)</td>
+            <td colspan="6" style="text-align: right;">SUBTOTAL HALAMAN INI ({{ $persediaan->count() }} Barang)</td>
             <td class="font-mono">Rp {{ number_format($pageNilai, 0, ',', '.') }}</td>
             <td><strong>{{ number_format($pageJumlah, 0, ',', '.') }}</strong></td>
             <td>Unit</td>
@@ -522,7 +524,7 @@
           </tr>
           @endif
           <tr class="row-total">
-            <td colspan="5" style="text-align: right;">TOTAL KESELURUHAN ({{ number_format($totals['total_jenis'] ?? $persediaan->total(), 0, ',', '.') }} Barang)</td>
+            <td colspan="6" style="text-align: right;">TOTAL KESELURUHAN ({{ number_format($totals['total_jenis'] ?? $persediaan->total(), 0, ',', '.') }} Barang)</td>
             <td class="font-mono" style="color: #047857;">Rp {{ number_format($totals['total_nilai'] ?? $pageNilai, 0, ',', '.') }}</td>
             <td><strong>{{ number_format($totals['total_jumlah'] ?? $pageJumlah, 0, ',', '.') }}</strong></td>
             <td>Unit</td>

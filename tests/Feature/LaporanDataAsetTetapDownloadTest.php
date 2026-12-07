@@ -222,9 +222,16 @@ class LaporanDataAsetTetapDownloadTest extends TestCase
 
         $spreadsheet = IOFactory::load($excelResponse->baseResponse->getFile()->getPathname());
         $this->assertSame(['Rekap Per Bulan', 'Februari 2026', 'Maret 2026'], $spreadsheet->getSheetNames());
-        $febJson = json_encode($spreadsheet->getSheetByName('Februari 2026')->toArray());
+        $summarySheet = $spreadsheet->getSheetByName('Rekap Per Bulan');
+        $this->assertSame('"Rp "#,##0', $summarySheet->getCell('K2')->getStyle()->getNumberFormat()->getFormatCode());
+        $this->assertStringStartsWith('Rp ', $summarySheet->getCell('K2')->getFormattedValue());
+
+        $febSheet = $spreadsheet->getSheetByName('Februari 2026');
+        $febJson = json_encode($febSheet->toArray());
         $this->assertStringContainsString('Printer Epson Februari', $febJson);
         $this->assertStringNotContainsString('Kendaraan Operasional Maret', $febJson);
+        $this->assertSame('"Rp "#,##0', $febSheet->getCell('L2')->getStyle()->getNumberFormat()->getFormatCode());
+        $this->assertStringStartsWith('Rp ', $febSheet->getCell('L2')->getFormattedValue());
 
         $singleExcel = $this->actingAs($adminAset)->get(route('adminasettetap.laporan-data-aset-tetap.excel', [
             'bulan_mulai'   => '2026-02',
