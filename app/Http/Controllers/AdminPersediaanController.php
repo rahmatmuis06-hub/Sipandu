@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\LaporanDataPersediaanExport;
 use App\Exports\PersediaanTemplateExport;
 use App\Imports\PersediaanImport;
 use Illuminate\Http\Request;
@@ -2073,6 +2074,514 @@ class AdminPersediaanController extends Controller
             'hasDateFilter'
         ));
     }
+
+    // LAPORAN DATA PERSEDIAAN
+
+    /**
+     * Format string YYYY-MM menjadi label bulan berbahasa Indonesia.
+     */
+    private function formatIndonesianMonthLabel(string $ym): string
+    {
+        $namaBulan = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        [$year, $month] = explode('-', $ym);
+
+        return ($namaBulan[(int) $month] ?? $month) . ' ' . $year;
+    }
+
+    /**
+     * Hasilkan daftar bulan inklusif dari $startYm s.d. $endYm (dibatasi maksimal $maxMonths).
+     */
+    private function generateMonthSequence(string $startYm, string $endYm, int $maxMonths = 36): array
+    {
+        $months = [];
+        $cursor = \Carbon\Carbon::createFromFormat('Y-m', $startYm)->startOfMonth();
+        $limit = \Carbon\Carbon::createFromFormat('Y-m', $endYm)->startOfMonth();
+
+        while ($cursor <= $limit && count($months) < $maxMonths) {
+            $months[] = $cursor->format('Y-m');
+            $cursor->addMonthNoOverflow();
+        }
+
+        return $months;
+    }
+
+    /**
+     * Parse filter rentang bulan (YYYY-MM) dengan auto-swap jika bulan mulai > bulan selesai.
+     */
+    private function parseMonthRangeFilter(Request $request): array
+    {
+        $parseMonth = function (?string $value): ?string {
+            if (!is_string($value)) {
+                return null;
+            }
+            $value = trim($value);
+            if ($value === '' || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $value)) {
+                return null;
+            }
+            try {
+                return \Carbon\Carbon::createFromFormat('Y-m', $value)->format('Y-m');
+            } catch (\Throwable $e) {
+                return null;
+            }
+        };
+
+        $bulanMulai = $parseMonth($request->input('bulan_mulai'));
+        $bulanSelesai = $parseMonth($request->input('bulan_selesai'));
+
+        if ($bulanMulai && $bulanSelesai && $bulanMulai > $bulanSelesai) {
+            [$bulanMulai, $bulanSelesai] = [$bulanSelesai, $bulanMulai];
+        }
+
+        $startDate = $bulanMulai
+            ? \Carbon\Carbon::createFromFormat('Y-m', $bulanMulai)->startOfMonth()->format('Y-m-d')
+            : null;
+        $endDate = $bulanSelesai
+            ? \Carbon\Carbon::createFromFormat('Y-m', $bulanSelesai)->endOfMonth()->format('Y-m-d')
+            : null;
+
+        if ($bulanMulai && $bulanSelesai) {
+            $periodeLabel = $bulanMulai === $bulanSelesai
+                ? $this->formatIndonesianMonthLabel($bulanMulai)
+                : $this->formatIndonesianMonthLabel($bulanMulai) . ' s.d. ' . $this->formatIndonesianMonthLabel($bulanSelesai);
+            $filenameSuffix = $bulanMulai === $bulanSelesai
+                ? $bulanMulai
+                : $bulanMulai . '_sd_' . $bulanSelesai;
+        } elseif ($bulanMulai) {
+            $periodeLabel = 'Mulai ' . $this->formatIndonesianMonthLabel($bulanMulai);
+            $filenameSuffix = 'mulai_' . $bulanMulai;
+        } elseif ($bulanSelesai) {
+            $periodeLabel = 'Sampai ' . $this->formatIndonesianMonthLabel($bulanSelesai);
+            $filenameSuffix = 'sampai_' . $bulanSelesai;
+        } else {
+            $periodeLabel = 'Semua Periode';
+            $filenameSuffix = now()->format('d-m-Y_His');
+        }
+
+        return [
+            'bulanMulai'     => $bulanMulai,
+            'bulanSelesai'   => $bulanSelesai,
+            'startDate'      => $startDate,
+            'endDate'        => $endDate,
+            'hasMonthFilter' => (bool) ($startDate || $endDate),
+            'periodeLabel'   => $periodeLabel,
+            'filenameSuffix' => $filenameSuffix,
+        ];
+    }
+
+    /**
+     * Konversi nilai tanggal model/transaksi ke format bulan YYYY-MM.
+     */
+    private function extractMonthKey($dateValue): ?string
+    {
+        if (empty($dateValue)) {
+            return null;
+        }
+        try {
+            return $dateValue instanceof \Carbon\CarbonInterface
+                ? $dateValue->format('Y-m')
+                : \Carbon\Carbon::parse($dateValue)->format('Y-m');
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Bangun rekap terpisah per bulan dengan cut-off stok historis Laporan Data Persediaan (web, PDF & Excel).
+     */
+    private function buildLaporanDataPersediaanData(Request $request): array
+    {
+        PersediaanBatchService::syncAllUnbatched();
+
+        $monthFilter = $this->parseMonthRangeFilter($request);
+        $bulanMulai = $monthFilter['bulanMulai'];
+        $bulanSelesai = $monthFilter['bulanSelesai'];
+
+        $masterQuery = Persediaan::with('batches')->where('kode_kategori', '!=', 'BLN');
+
+        if ($request->filled('search')) {
+            $search = trim((string) $request->input('search'));
+            $masterQuery->where(function ($q) use ($search) {
+                $q->where('nama_barang', 'like', '%' . $search . '%')
+                    ->orWhere('kode_unik_barang', 'like', '%' . $search . '%')
+                    ->orWhere('kode_barang', 'like', '%' . $search . '%')
+                    ->orWhere('kategori', 'like', '%' . $search . '%');
+            });
+        }
+
+        $kodeKategori = $request->filled('kode_kategori')
+            ? $request->input('kode_kategori')
+            : ($request->filled('kategori') ? $request->input('kategori') : null);
+        if ($kodeKategori) {
+            $masterQuery->where('kode_kategori', $kodeKategori);
+        }
+
+        $items = $masterQuery->orderBy('nama_barang', 'asc')->orderBy('id', 'asc')->get();
+        $stokStatus = $request->input('stok_status');
+
+        $masukRecords = TransaksiMasukPersediaan::select('id', 'kode_kategori', 'kode_barang', 'tanggal_input', 'jumlah_masuk', 'harga_satuan')->get();
+        $keluarRecords = TransaksiKeluarPersediaan::select('id', 'persediaan_id', 'kode_kategori', 'kode_barang', 'tanggal_input', 'jumlah_keluar')->get();
+
+        $masukByKeyMonth = [];
+        $masukPricesByKey = [];
+        foreach ($masukRecords as $row) {
+            $ym = $this->extractMonthKey($row->tanggal_input);
+            if (!$ym) {
+                continue;
+            }
+            $key = trim((string) $row->kode_kategori) . '|' . trim((string) $row->kode_barang);
+            $masukByKeyMonth[$key][$ym] = ($masukByKeyMonth[$key][$ym] ?? 0) + (int) $row->jumlah_masuk;
+            $hargaRaw = (float) ($row->getRawOriginal('harga_satuan') ?? $row->harga_satuan ?? 0);
+            $masukPricesByKey[$key][] = [
+                'ym'    => $ym,
+                'id'    => (int) $row->id,
+                'harga' => $hargaRaw,
+            ];
+        }
+
+        $keluarByIdMonth = [];
+        $keluarByKeyNoIdMonth = [];
+        foreach ($keluarRecords as $row) {
+            $ym = $this->extractMonthKey($row->tanggal_input);
+            if (!$ym) {
+                continue;
+            }
+            $qty = (int) $row->jumlah_keluar;
+            if (!empty($row->persediaan_id)) {
+                $pid = (int) $row->persediaan_id;
+                $keluarByIdMonth[$pid][$ym] = ($keluarByIdMonth[$pid][$ym] ?? 0) + $qty;
+            } else {
+                $key = trim((string) $row->kode_kategori) . '|' . trim((string) $row->kode_barang);
+                $keluarByKeyNoIdMonth[$key][$ym] = ($keluarByKeyNoIdMonth[$key][$ym] ?? 0) + $qty;
+            }
+        }
+
+        $itemMeta = [];
+        $availableMonthsMap = [];
+
+        foreach ($items as $item) {
+            $key = trim((string) $item->kode_kategori) . '|' . trim((string) $item->kode_barang);
+            $candidateMonths = [];
+            $manualBatchByMonth = [];
+            $priceHistory = $masukPricesByKey[$key] ?? [];
+
+            $masterYm = $this->extractMonthKey($item->tanggal_masuk);
+            if ($masterYm) {
+                $candidateMonths[] = $masterYm;
+            }
+
+            foreach ($item->batches as $batch) {
+                $bYm = $this->extractMonthKey($batch->tanggal_masuk);
+                if (!$bYm) {
+                    continue;
+                }
+                $candidateMonths[] = $bYm;
+                if (empty($batch->transaksi_masuk_id)) {
+                    $manualBatchByMonth[$bYm] = ($manualBatchByMonth[$bYm] ?? 0) + (int) ($batch->jumlah_awal ?? 0);
+                }
+                $priceHistory[] = [
+                    'ym'    => $bYm,
+                    'id'    => (int) $batch->id,
+                    'harga' => (float) ($batch->getRawOriginal('harga_satuan') ?? $batch->harga_satuan ?? 0),
+                ];
+            }
+
+            $itemMasukMap = $masukByKeyMonth[$key] ?? [];
+            foreach (array_keys($itemMasukMap) as $mYm) {
+                $candidateMonths[] = $mYm;
+            }
+
+            $itemKeluarMap = $keluarByIdMonth[$item->id] ?? [];
+            foreach (($keluarByKeyNoIdMonth[$key] ?? []) as $kYm => $kQty) {
+                $itemKeluarMap[$kYm] = ($itemKeluarMap[$kYm] ?? 0) + $kQty;
+            }
+            foreach (array_keys($itemKeluarMap) as $kYm) {
+                $candidateMonths[] = $kYm;
+            }
+
+            if (empty($candidateMonths)) {
+                $candidateMonths[] = now()->format('Y-m');
+            }
+            sort($candidateMonths);
+            $firstMonth = $candidateMonths[0];
+
+            foreach ($candidateMonths as $cm) {
+                $availableMonthsMap[$cm] = true;
+            }
+
+            usort($priceHistory, function (array $a, array $b): int {
+                if ($a['ym'] === $b['ym']) {
+                    return $a['id'] <=> $b['id'];
+                }
+                return $a['ym'] <=> $b['ym'];
+            });
+
+            $itemMeta[$item->id] = [
+                'item'               => $item,
+                'firstMonth'         => $firstMonth,
+                'masukByMonth'       => $itemMasukMap,
+                'keluarByMonth'      => $itemKeluarMap,
+                'manualBatchByMonth' => $manualBatchByMonth,
+                'priceHistory'       => $priceHistory,
+                'liveJumlah'         => (int) ($item->jumlah ?? 0),
+                'rawHargaSatuan'     => (float) ($item->getRawOriginal('harga_satuan') ?? $item->harga_satuan ?? 0),
+                'rawHargaTotal'      => (float) ($item->getRawOriginal('harga_total') ?? $item->harga_total ?? 0),
+            ];
+        }
+
+        $availableMonths = array_keys($availableMonthsMap);
+        sort($availableMonths);
+
+        if ($bulanMulai && $bulanSelesai) {
+            $months = $this->generateMonthSequence($bulanMulai, $bulanSelesai);
+        } elseif ($bulanMulai) {
+            $endBound = !empty($availableMonths) ? max($bulanMulai, end($availableMonths)) : $bulanMulai;
+            $months = $this->generateMonthSequence($bulanMulai, $endBound);
+        } elseif ($bulanSelesai) {
+            $filtered = array_values(array_filter($availableMonths, fn ($ym) => $ym <= $bulanSelesai));
+            $months = !empty($filtered) ? $filtered : [$bulanSelesai];
+            if (count($months) > 36) {
+                $months = array_slice($months, -36);
+            }
+        } else {
+            $months = !empty($availableMonths) ? $availableMonths : [now()->format('Y-m')];
+            if (count($months) > 36) {
+                $months = array_slice($months, -36);
+            }
+        }
+
+        $monthlyRecaps = [];
+        $uniqueItemIds = [];
+        $totalMasukAll = 0;
+        $totalKeluarAll = 0;
+
+        foreach ($months as $ym) {
+            $monthItems = collect();
+            $sumSaldoAwal = 0;
+            $sumMasuk = 0;
+            $sumKeluar = 0;
+            $sumStokAkhir = 0;
+            $sumNilaiAkhir = 0.0;
+            $countMenipis = 0;
+            $countHabis = 0;
+
+            foreach ($items as $item) {
+                $meta = $itemMeta[$item->id];
+
+                // Barang yang baru masuk/dibuat pada bulan berikutnya tidak boleh tercampur ke bulan $ym
+                if ($meta['firstMonth'] > $ym) {
+                    continue;
+                }
+
+                $masukBulan = (int) ($meta['masukByMonth'][$ym] ?? 0);
+                $keluarBulan = (int) ($meta['keluarByMonth'][$ym] ?? 0);
+
+                $masukSetelah = 0;
+                foreach ($meta['masukByMonth'] as $mYm => $qty) {
+                    if ($mYm > $ym) {
+                        $masukSetelah += $qty;
+                    }
+                }
+
+                $manualBatchSetelah = 0;
+                foreach ($meta['manualBatchByMonth'] as $bYm => $qty) {
+                    if ($bYm > $ym) {
+                        $manualBatchSetelah += $qty;
+                    }
+                }
+
+                $keluarSetelah = 0;
+                foreach ($meta['keluarByMonth'] as $kYm => $qty) {
+                    if ($kYm > $ym) {
+                        $keluarSetelah += $qty;
+                    }
+                }
+
+                $stokAkhir = max(0, $meta['liveJumlah'] - ($masukSetelah + $manualBatchSetelah) + $keluarSetelah);
+                $saldoAwal = max(0, $stokAkhir - $masukBulan + $keluarBulan);
+
+                if ($stokStatus === 'tersedia' && $stokAkhir <= 5) {
+                    continue;
+                }
+                if ($stokStatus === 'menipis' && ($stokAkhir < 1 || $stokAkhir > 5)) {
+                    continue;
+                }
+                if ($stokStatus === 'habis' && $stokAkhir > 0) {
+                    continue;
+                }
+                if (!$stokStatus && $saldoAwal === 0 && $masukBulan === 0 && $keluarBulan === 0 && $stokAkhir === 0 && $meta['firstMonth'] !== $ym) {
+                    continue;
+                }
+
+                $hasLaterActivity = ($masukSetelah > 0 || $keluarSetelah > 0 || $manualBatchSetelah > 0);
+                $hargaSatuanBulan = $meta['rawHargaSatuan'];
+
+                if ($hasLaterActivity) {
+                    foreach ($meta['priceHistory'] as $pRow) {
+                        if ($pRow['ym'] <= $ym) {
+                            $hargaSatuanBulan = $pRow['harga'];
+                        }
+                    }
+                    $nilaiAkhir = round($stokAkhir * $hargaSatuanBulan, 2);
+                } else {
+                    $nilaiAkhir = $meta['rawHargaTotal'];
+                }
+
+                $statusLabel = $stokAkhir <= 0 ? 'Habis' : ($stokAkhir <= 5 ? 'Menipis' : 'Tersedia');
+
+                $rowObj = (object) [
+                    'id'               => $item->id,
+                    'kode_unik_barang' => $item->kode_unik_barang,
+                    'kode_kategori'    => $item->kode_kategori,
+                    'kode_barang'      => $item->kode_barang,
+                    'nama_barang'      => $item->nama_barang,
+                    'kategori'         => $item->kategori,
+                    'satuan'           => $item->satuan,
+                    'saldo_awal'       => $saldoAwal,
+                    'masuk_periode'    => $masukBulan,
+                    'keluar_periode'   => $keluarBulan,
+                    'stok_akhir'       => $stokAkhir,
+                    'jumlah'           => $stokAkhir,
+                    'harga_satuan'     => $hargaSatuanBulan,
+                    'nilai_akhir'      => $nilaiAkhir,
+                    'harga_total'      => $nilaiAkhir,
+                    'status_stok'      => $statusLabel,
+                ];
+
+                $monthItems->push($rowObj);
+                $uniqueItemIds[$item->id] = true;
+
+                $sumSaldoAwal += $saldoAwal;
+                $sumMasuk += $masukBulan;
+                $sumKeluar += $keluarBulan;
+                $sumStokAkhir += $stokAkhir;
+                $sumNilaiAkhir += $nilaiAkhir;
+
+                if ($stokAkhir <= 0) {
+                    $countHabis++;
+                } elseif ($stokAkhir <= 5) {
+                    $countMenipis++;
+                }
+            }
+
+            $totalMasukAll += $sumMasuk;
+            $totalKeluarAll += $sumKeluar;
+
+            $monthlyRecaps[] = [
+                'bulan'             => $ym,
+                'label'             => $this->formatIndonesianMonthLabel($ym),
+                'items'             => $monthItems,
+                'total_jenis'       => $monthItems->count(),
+                'total_saldo_awal'  => $sumSaldoAwal,
+                'total_masuk'       => $sumMasuk,
+                'total_keluar'      => $sumKeluar,
+                'total_stok_akhir'  => $sumStokAkhir,
+                'total_nilai_akhir' => round($sumNilaiAkhir, 2),
+                'stok_menipis'      => $countMenipis,
+                'stok_habis'        => $countHabis,
+            ];
+        }
+
+        $lastRecap = !empty($monthlyRecaps) ? end($monthlyRecaps) : null;
+
+        $stats = [
+            'total_bulan'          => count($monthlyRecaps),
+            'total_jenis'          => count($uniqueItemIds),
+            'total_stok'           => (int) ($lastRecap['total_stok_akhir'] ?? 0),
+            'total_nilai'          => (float) ($lastRecap['total_nilai_akhir'] ?? 0),
+            'total_masuk_periode'  => $totalMasukAll,
+            'total_keluar_periode' => $totalKeluarAll,
+            'stok_menipis'         => (int) ($lastRecap['stok_menipis'] ?? 0),
+            'stok_habis'           => (int) ($lastRecap['stok_habis'] ?? 0),
+        ];
+
+        $kategoriOptions = Persediaan::where('kode_kategori', '!=', 'BLN')
+            ->whereNotNull('kode_kategori')
+            ->select('kode_kategori', 'kategori')
+            ->distinct()
+            ->orderBy('kode_kategori')
+            ->get()
+            ->unique('kode_kategori')
+            ->values();
+
+        return array_merge($monthFilter, [
+            'monthlyRecaps'   => $monthlyRecaps,
+            'stats'           => $stats,
+            'kategoriOptions' => $kategoriOptions,
+        ]);
+    }
+
+    /**
+     * Halaman Laporan Data Persediaan (Rekap Terpisah Per Bulan)
+     */
+    public function laporanDataPersediaan(Request $request)
+    {
+        $data = $this->buildLaporanDataPersediaanData($request);
+
+        $monthlyRecaps = $data['monthlyRecaps'];
+        $stats = $data['stats'];
+        $kategoriOptions = $data['kategoriOptions'];
+        $bulanMulai = $data['bulanMulai'];
+        $bulanSelesai = $data['bulanSelesai'];
+        $hasMonthFilter = $data['hasMonthFilter'];
+        $periodeLabel = $data['periodeLabel'];
+
+        return view('adminpersediian.laporan_data_persediaan', compact(
+            'monthlyRecaps',
+            'stats',
+            'kategoriOptions',
+            'bulanMulai',
+            'bulanSelesai',
+            'hasMonthFilter',
+            'periodeLabel'
+        ));
+    }
+
+    /**
+     * Download Laporan Data Persediaan PDF (Rekap Terpisah Per Bulan)
+     */
+    public function downloadLaporanDataPersediaan(Request $request)
+    {
+        $data = $this->buildLaporanDataPersediaanData($request);
+
+        $monthlyRecaps = $data['monthlyRecaps'];
+        $stats = $data['stats'];
+        $bulanMulai = $data['bulanMulai'];
+        $bulanSelesai = $data['bulanSelesai'];
+        $hasMonthFilter = $data['hasMonthFilter'];
+        $periodeLabel = $data['periodeLabel'];
+
+        $pdf = PDF::loadView('adminpersediian.pdf_laporan_data_persediaan', compact(
+            'monthlyRecaps',
+            'stats',
+            'bulanMulai',
+            'bulanSelesai',
+            'hasMonthFilter',
+            'periodeLabel'
+        ))->setPaper('a4', 'landscape');
+
+        $filename = 'Laporan_Data_Persediaan_' . $data['filenameSuffix'] . '.pdf';
+
+        return $pdf->download($filename);
+    }
+
+    /**
+     * Download Laporan Data Persediaan Excel (Multi-Sheet Per Bulan)
+     */
+    public function downloadLaporanDataPersediaanExcel(Request $request)
+    {
+        $data = $this->buildLaporanDataPersediaanData($request);
+        $filename = 'Laporan_Data_Persediaan_' . $data['filenameSuffix'] . '.xlsx';
+
+        return Excel::download(
+            new LaporanDataPersediaanExport($data['monthlyRecaps'], $data['periodeLabel']),
+            $filename
+        );
+    }
+
     // LAPORAN TRANSAKSI MASUK
 
     /**

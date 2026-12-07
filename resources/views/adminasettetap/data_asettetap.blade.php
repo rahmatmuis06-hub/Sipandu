@@ -264,6 +264,7 @@
             display: flex;
             gap: 12px;
             align-items: center;
+            flex-wrap: wrap;
         }
 
         .btn-import {
@@ -734,6 +735,18 @@
                     <p>{{ $asetTetap->total() }} data ditemukan</p>
                 </div>
                 <div class="header-actions">
+                    <a href="{{ route('adminasettetap.laporan-data-aset-tetap.pdf', request()->query()) }}" class="btn-import" target="_blank" style="text-decoration:none; background:#fff7ed; color:#c2410c; border-color:#fdba74;">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
+                        </svg>
+                        Unduh PDF
+                    </a>
+                    <a href="{{ route('adminasettetap.laporan-data-aset-tetap.excel', request()->query()) }}" class="btn-import" style="text-decoration:none; background:#ecfdf5; color:#047857; border-color:#6ee7b7;">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm1.5 14.5h-2l-1.5-2.3-1.5 2.3h-2l2.5-3.5L8.7 9.5h2l1.3 2 1.3-2h2l-2.3 3.5 2.5 3.5zM13 9V3.5L18.5 9H13z"/>
+                        </svg>
+                        Unduh Excel
+                    </a>
                     <button class="btn-import" onclick="openModal('modal-pilih-kerusakan')" style="background:#fef2f2; color:#dc2626; border:1px solid #fecaca;">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>

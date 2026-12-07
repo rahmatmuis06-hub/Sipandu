@@ -202,6 +202,11 @@
                             'route' => 'adminasettetap.laporan',
                         ],
                         [
+                            'href' => route('adminasettetap.laporan-data-aset-tetap'),
+                            'label' => 'Laporan Data Aset Tetap',
+                            'route' => 'adminasettetap.laporan-data-aset-tetap',
+                        ],
+                        [
                             'href' => route('adminasettetap.laporan-transaksi-keluar'),
                             'label' => 'Laporan Transaksi Keluar',
                             'route' => 'adminasettetap.laporan-transaksi-keluar',
@@ -272,6 +277,11 @@
                     'icon' => 'fas fa-chart-bar',
                     'route' => 'NONE',
                     'children' => [
+                        [
+                            'href' => route('adminpersediaan.laporan-data-persediaan'),
+                            'label' => 'Laporan Data Persediaan',
+                            'route' => 'adminpersediaan.laporan-data-persediaan',
+                        ],
                         [
                             'href' => route('adminpersediaan.laporan-transaksi-masuk'),
                             'label' => 'Laporan Transaksi Masuk',

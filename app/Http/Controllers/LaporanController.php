@@ -17,7 +17,9 @@ use App\Models\SurveyKepuasan;
 use Carbon\Carbon;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Maatwebsite\Excel\Facades\Excel;
+use App\Exports\LaporanDataAsetTetapExport;
 use App\Exports\LaporanExport;
+use Illuminate\Support\Facades\DB;
 
 class LaporanController extends Controller
 {
@@ -474,6 +476,452 @@ class LaporanController extends Controller
 
         $pdf = Pdf::loadView('adminasettetap.laporan.exports.mutasi', $data)->setPaper('a4', 'landscape');
         return $pdf->download('Laporan-Mutasi-' . now()->format('Y-m-d') . '.pdf');
+    }
+
+    /**
+     * Format string YYYY-MM menjadi label bulan berbahasa Indonesia.
+     */
+    private function formatIndonesianMonthLabel(string $ym): string
+    {
+        $namaBulan = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        [$year, $month] = explode('-', $ym);
+
+        return ($namaBulan[(int) $month] ?? $month) . ' ' . $year;
+    }
+
+    /**
+     * Hasilkan daftar bulan inklusif dari $startYm s.d. $endYm (maksimal $maxMonths).
+     */
+    private function generateMonthSequence(string $startYm, string $endYm, int $maxMonths = 36): array
+    {
+        $months = [];
+        $cursor = Carbon::createFromFormat('Y-m', $startYm)->startOfMonth();
+        $limit = Carbon::createFromFormat('Y-m', $endYm)->startOfMonth();
+
+        while ($cursor <= $limit && count($months) < $maxMonths) {
+            $months[] = $cursor->format('Y-m');
+            $cursor->addMonthNoOverflow();
+        }
+
+        return $months;
+    }
+
+    /**
+     * Konversi nilai tanggal model/transaksi ke format bulan YYYY-MM.
+     */
+    private function extractMonthKey($dateValue): ?string
+    {
+        if (empty($dateValue)) {
+            return null;
+        }
+        try {
+            return $dateValue instanceof \Carbon\CarbonInterface
+                ? $dateValue->format('Y-m')
+                : Carbon::parse($dateValue)->format('Y-m');
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Parse filter rentang bulan (bulan_mulai/bulan_selesai) atau fallback tanggal (start_date/end_date) untuk Data Aset Tetap.
+     */
+    private function parseAsetPeriodFilter(Request $request): array
+    {
+        $parseMonth = function (?string $value): ?string {
+            if (!is_string($value)) {
+                return null;
+            }
+            $value = trim($value);
+            if ($value === '' || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $value)) {
+                return null;
+            }
+            try {
+                return Carbon::createFromFormat('Y-m', $value)->format('Y-m');
+            } catch (\Throwable $e) {
+                return null;
+            }
+        };
+
+        $parseDate = function (?string $value): ?string {
+            if (!is_string($value)) {
+                return null;
+            }
+            $value = trim($value);
+            if ($value === '') {
+                return null;
+            }
+            try {
+                return Carbon::parse($value)->format('Y-m-d');
+            } catch (\Throwable $e) {
+                return null;
+            }
+        };
+
+        $bulanMulai = $parseMonth($request->input('bulan_mulai'));
+        $bulanSelesai = $parseMonth($request->input('bulan_selesai'));
+
+        if ($bulanMulai || $bulanSelesai) {
+            if ($bulanMulai && $bulanSelesai && $bulanMulai > $bulanSelesai) {
+                [$bulanMulai, $bulanSelesai] = [$bulanSelesai, $bulanMulai];
+            }
+
+            $startDate = $bulanMulai ? Carbon::createFromFormat('Y-m', $bulanMulai)->startOfMonth()->format('Y-m-d') : null;
+            $endDate = $bulanSelesai ? Carbon::createFromFormat('Y-m', $bulanSelesai)->endOfMonth()->format('Y-m-d') : null;
+
+            if ($bulanMulai && $bulanSelesai) {
+                $periodeLabel = $bulanMulai === $bulanSelesai
+                    ? $this->formatIndonesianMonthLabel($bulanMulai)
+                    : $this->formatIndonesianMonthLabel($bulanMulai) . ' s.d. ' . $this->formatIndonesianMonthLabel($bulanSelesai);
+                $filenameSuffix = $bulanMulai === $bulanSelesai
+                    ? $bulanMulai
+                    : $bulanMulai . '_sd_' . $bulanSelesai;
+            } elseif ($bulanMulai) {
+                $periodeLabel = 'Mulai ' . $this->formatIndonesianMonthLabel($bulanMulai);
+                $filenameSuffix = 'mulai_' . $bulanMulai;
+            } else {
+                $periodeLabel = 'Sampai ' . $this->formatIndonesianMonthLabel($bulanSelesai);
+                $filenameSuffix = 'sampai_' . $bulanSelesai;
+            }
+
+            return [
+                'bulanMulai'      => $bulanMulai,
+                'bulanSelesai'    => $bulanSelesai,
+                'startDate'       => $startDate,
+                'endDate'         => $endDate,
+                'hasPeriodFilter' => true,
+                'periodeLabel'    => $periodeLabel,
+                'filenameSuffix'  => $filenameSuffix,
+            ];
+        }
+
+        $startDate = $parseDate($request->input('start_date'));
+        $endDate = $parseDate($request->input('end_date'));
+
+        if ($startDate || $endDate) {
+            if ($startDate && $endDate && $startDate > $endDate) {
+                [$startDate, $endDate] = [$endDate, $startDate];
+            }
+
+            if ($startDate && $endDate) {
+                $periodeLabel = Carbon::parse($startDate)->format('d/m/Y') . ' s.d. ' . Carbon::parse($endDate)->format('d/m/Y');
+                $filenameSuffix = Carbon::parse($startDate)->format('d-m-Y') . '_sd_' . Carbon::parse($endDate)->format('d-m-Y');
+            } elseif ($startDate) {
+                $periodeLabel = 'Mulai ' . Carbon::parse($startDate)->format('d/m/Y');
+                $filenameSuffix = 'mulai_' . Carbon::parse($startDate)->format('d-m-Y');
+            } else {
+                $periodeLabel = 'Sampai ' . Carbon::parse($endDate)->format('d/m/Y');
+                $filenameSuffix = 'sampai_' . Carbon::parse($endDate)->format('d-m-Y');
+            }
+
+            return [
+                'bulanMulai'      => null,
+                'bulanSelesai'    => null,
+                'startDate'       => $startDate,
+                'endDate'         => $endDate,
+                'hasPeriodFilter' => true,
+                'periodeLabel'    => $periodeLabel,
+                'filenameSuffix'  => $filenameSuffix,
+            ];
+        }
+
+        return [
+            'bulanMulai'      => null,
+            'bulanSelesai'    => null,
+            'startDate'       => null,
+            'endDate'         => null,
+            'hasPeriodFilter' => false,
+            'periodeLabel'    => 'Semua Periode',
+            'filenameSuffix'  => now()->format('d-m-Y_His'),
+        ];
+    }
+
+    /**
+     * Bangun rekap terpisah per bulan, statistik periode, dan rekap kategori Laporan Data Aset Tetap (web, PDF & Excel).
+     */
+    private function buildLaporanDataAsetTetapData(Request $request): array
+    {
+        $period = $this->parseAsetPeriodFilter($request);
+        $bulanMulai = $period['bulanMulai'];
+        $bulanSelesai = $period['bulanSelesai'];
+        $startDate = $period['startDate'];
+        $endDate = $period['endDate'];
+        $hasPeriodFilter = $period['hasPeriodFilter'];
+
+        $query = AssetTetap::query();
+        $hasAttributeFilter = $request->filled('search')
+            || $request->filled('kategori')
+            || $request->filled('kondisi')
+            || $request->filled('status');
+
+        if ($request->filled('search')) {
+            $search = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($search) {
+                $q->where('nama_barang', 'like', '%' . $search . '%')
+                    ->orWhere('kode_barang', 'like', '%' . $search . '%')
+                    ->orWhere('nup', 'like', '%' . $search . '%')
+                    ->orWhere('merek', 'like', '%' . $search . '%')
+                    ->orWhere('kategori', 'like', '%' . $search . '%')
+                    ->orWhere('lokasi', 'like', '%' . $search . '%');
+            });
+        }
+
+        if ($request->filled('kategori')) {
+            $query->where('kategori', $request->input('kategori'));
+        }
+
+        if ($request->filled('kondisi')) {
+            $kondisi = trim((string) $request->input('kondisi'));
+            $query->where(function ($sub) use ($kondisi) {
+                $sub->where('kondisi', $kondisi)
+                    ->orWhere('kondisi', strtolower($kondisi))
+                    ->orWhere('kondisi', ucwords(strtolower($kondisi)));
+            });
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->input('status'));
+        }
+
+        if ($hasPeriodFilter) {
+            $applyBounds = function ($q, string $col) use ($startDate, $endDate) {
+                if ($startDate) {
+                    $q->whereDate($col, '>=', $startDate);
+                }
+                if ($endDate) {
+                    $q->whereDate($col, '<=', $endDate);
+                }
+            };
+
+            $query->where(function ($q) use ($applyBounds) {
+                $q->where(function ($sub) use ($applyBounds) {
+                    $sub->whereNotNull('tanggal_perolehan');
+                    $applyBounds($sub, 'tanggal_perolehan');
+                })->orWhere(function ($sub) use ($applyBounds) {
+                    $sub->whereNull('tanggal_perolehan')->whereNotNull('tanggal_input');
+                    $applyBounds($sub, 'tanggal_input');
+                })->orWhere(function ($sub) use ($applyBounds) {
+                    $sub->whereNull('tanggal_perolehan')->whereNull('tanggal_input');
+                    $applyBounds($sub, 'created_at');
+                });
+            });
+        }
+
+        $stats = [
+            'total_aset'   => (clone $query)->count(),
+            'total_unit'   => (int) ((clone $query)->sum(DB::raw('COALESCE(jumlah, 1)')) ?? 0),
+            'total_nilai'  => (float) ((clone $query)->sum('nilai_perolehan') ?? 0),
+            'baik'         => (clone $query)->whereRaw("LOWER(COALESCE(kondisi, '')) = 'baik'")->count(),
+            'rusak_ringan' => (clone $query)->whereRaw("LOWER(COALESCE(kondisi, '')) = 'rusak ringan'")->count(),
+            'rusak_berat'  => (clone $query)->whereRaw("LOWER(COALESCE(kondisi, '')) = 'rusak berat'")->count(),
+        ];
+
+        $kategoriSummary = (clone $query)
+            ->selectRaw("COALESCE(NULLIF(TRIM(kategori), ''), 'Tanpa Kategori') as kategori_label")
+            ->selectRaw('COUNT(*) as total_item')
+            ->selectRaw('SUM(COALESCE(jumlah, 1)) as total_unit')
+            ->selectRaw('SUM(COALESCE(nilai_perolehan, 0)) as total_nilai')
+            ->selectRaw("SUM(CASE WHEN LOWER(COALESCE(kondisi, '')) = 'baik' THEN 1 ELSE 0 END) as baik")
+            ->selectRaw("SUM(CASE WHEN LOWER(COALESCE(kondisi, '')) = 'rusak ringan' THEN 1 ELSE 0 END) as rusak_ringan")
+            ->selectRaw("SUM(CASE WHEN LOWER(COALESCE(kondisi, '')) = 'rusak berat' THEN 1 ELSE 0 END) as rusak_berat")
+            ->groupBy('kategori_label')
+            ->orderByDesc('total_nilai')
+            ->get();
+
+        $kategoriOptions = AssetTetap::whereNotNull('kategori')
+            ->where('kategori', '!=', '')
+            ->select('kategori')
+            ->distinct()
+            ->orderBy('kategori')
+            ->pluck('kategori');
+
+        $allAssets = (clone $query)
+            ->orderBy('tanggal_perolehan')
+            ->orderBy('kategori')
+            ->orderBy('nama_barang')
+            ->orderBy('id')
+            ->get();
+
+        $assetIdSet = [];
+        $assetsByMonth = [];
+        foreach ($allAssets as $item) {
+            $assetIdSet[$item->id] = true;
+            $ym = $this->extractMonthKey($item->tanggal_perolehan ?? $item->tanggal_input ?? $item->created_at)
+                ?? now()->format('Y-m');
+            $assetsByMonth[$ym][] = $item;
+        }
+
+        $keluarByMonth = [];
+        foreach (TransaksiKeluarAssetTetap::select('aset_tetap_id', 'tanggal_input')->get() as $row) {
+            if ($hasAttributeFilter && !isset($assetIdSet[$row->aset_tetap_id])) {
+                continue;
+            }
+            $ym = $this->extractMonthKey($row->tanggal_input);
+            if ($ym) {
+                $keluarByMonth[$ym] = ($keluarByMonth[$ym] ?? 0) + 1;
+            }
+        }
+
+        $mutasiByMonth = [];
+        foreach (MutasiBarang::select('aset_tetap_id', 'tanggal_mutasi')->get() as $row) {
+            if ($hasAttributeFilter && !isset($assetIdSet[$row->aset_tetap_id])) {
+                continue;
+            }
+            $ym = $this->extractMonthKey($row->tanggal_mutasi);
+            if ($ym) {
+                $mutasiByMonth[$ym] = ($mutasiByMonth[$ym] ?? 0) + 1;
+            }
+        }
+
+        $availableMonths = array_keys($assetsByMonth);
+        sort($availableMonths);
+
+        if ($bulanMulai && $bulanSelesai) {
+            $months = $this->generateMonthSequence($bulanMulai, $bulanSelesai);
+        } elseif ($bulanMulai) {
+            $endBound = !empty($availableMonths) ? max($bulanMulai, end($availableMonths)) : $bulanMulai;
+            $months = $this->generateMonthSequence($bulanMulai, $endBound);
+        } elseif ($bulanSelesai) {
+            $filteredMonths = array_values(array_filter($availableMonths, fn ($ym) => $ym <= $bulanSelesai));
+            $months = !empty($filteredMonths) ? $filteredMonths : [$bulanSelesai];
+            if (count($months) > 36) {
+                $months = array_slice($months, -36);
+            }
+        } else {
+            $months = !empty($availableMonths) ? $availableMonths : [now()->format('Y-m')];
+            if (count($months) > 36) {
+                $months = array_slice($months, -36);
+            }
+        }
+
+        $monthlyRecaps = [];
+        foreach ($months as $ym) {
+            $monthItems = collect($assetsByMonth[$ym] ?? []);
+            $monthlyRecaps[] = [
+                'bulan'        => $ym,
+                'label'        => $this->formatIndonesianMonthLabel($ym),
+                'items'        => $monthItems,
+                'total_aset'   => $monthItems->count(),
+                'total_unit'   => (int) $monthItems->sum(fn ($item) => (int) ($item->jumlah ?? 1)),
+                'total_nilai'  => round((float) $monthItems->sum(fn ($item) => (float) ($item->getRawOriginal('nilai_perolehan') ?? $item->nilai_perolehan ?? 0)), 2),
+                'baik'         => $monthItems->filter(fn ($item) => strtolower((string) ($item->kondisi ?? '')) === 'baik')->count(),
+                'rusak_ringan' => $monthItems->filter(fn ($item) => strtolower((string) ($item->kondisi ?? '')) === 'rusak ringan')->count(),
+                'rusak_berat'  => $monthItems->filter(fn ($item) => strtolower((string) ($item->kondisi ?? '')) === 'rusak berat')->count(),
+                'keluar_bulan' => (int) ($keluarByMonth[$ym] ?? 0),
+                'mutasi_bulan' => (int) ($mutasiByMonth[$ym] ?? 0),
+            ];
+        }
+
+        $stats['total_bulan'] = count($monthlyRecaps);
+
+        return array_merge($period, [
+            'query'           => $query,
+            'monthlyRecaps'   => $monthlyRecaps,
+            'stats'           => $stats,
+            'kategoriSummary' => $kategoriSummary,
+            'kategoriOptions' => $kategoriOptions,
+        ]);
+    }
+
+    /**
+     * Halaman Laporan Data Aset Tetap (Rekap Terpisah Per Bulan)
+     */
+    public function laporanDataAsetTetap(Request $request)
+    {
+        $data = $this->buildLaporanDataAsetTetapData($request);
+        $webMonthLimit = 100;
+
+        $monthlyRecaps = array_map(function (array $recap) use ($webMonthLimit) {
+            $recap['web_truncated'] = $recap['items']->count() > $webMonthLimit;
+            $recap['web_items'] = $recap['items']->take($webMonthLimit);
+            return $recap;
+        }, $data['monthlyRecaps']);
+
+        $stats = $data['stats'];
+        $kategoriSummary = $data['kategoriSummary'];
+        $kategoriOptions = $data['kategoriOptions'];
+        $bulanMulai = $data['bulanMulai'];
+        $bulanSelesai = $data['bulanSelesai'];
+        $startDate = $data['startDate'];
+        $endDate = $data['endDate'];
+        $hasPeriodFilter = $data['hasPeriodFilter'];
+        $periodeLabel = $data['periodeLabel'];
+
+        return view('adminasettetap.laporan.data_aset_tetap', compact(
+            'monthlyRecaps',
+            'webMonthLimit',
+            'stats',
+            'kategoriSummary',
+            'kategoriOptions',
+            'bulanMulai',
+            'bulanSelesai',
+            'startDate',
+            'endDate',
+            'hasPeriodFilter',
+            'periodeLabel'
+        ));
+    }
+
+    /**
+     * Download Laporan Data Aset Tetap PDF (Rekap Terpisah Per Bulan)
+     */
+    public function downloadLaporanAsetTetapPdf(Request $request)
+    {
+        ini_set('max_execution_time', 300);
+        ini_set('memory_limit', '512M');
+
+        $data = $this->buildLaporanDataAsetTetapData($request);
+        $pdfDetailLimit = 1000;
+        $remainingBudget = $pdfDetailLimit;
+        $isTruncated = false;
+
+        $monthlyRecaps = array_map(function (array $recap) use (&$remainingBudget, &$isTruncated) {
+            $totalInMonth = $recap['items']->count();
+            if ($remainingBudget <= 0) {
+                $recap['pdf_items'] = collect();
+                if ($totalInMonth > 0) {
+                    $isTruncated = true;
+                }
+            } elseif ($totalInMonth > $remainingBudget) {
+                $recap['pdf_items'] = $recap['items']->take($remainingBudget);
+                $remainingBudget = 0;
+                $isTruncated = true;
+            } else {
+                $recap['pdf_items'] = $recap['items'];
+                $remainingBudget -= $totalInMonth;
+            }
+            return $recap;
+        }, $data['monthlyRecaps']);
+
+        $stats = $data['stats'];
+        $kategoriSummary = $data['kategoriSummary'];
+        $periodeLabel = $data['periodeLabel'];
+
+        $pdf = Pdf::loadView('adminasettetap.laporan.exports.data-aset-tetap', compact(
+            'monthlyRecaps',
+            'stats',
+            'kategoriSummary',
+            'periodeLabel',
+            'pdfDetailLimit',
+            'isTruncated'
+        ))->setPaper('a4', 'landscape');
+
+        return $pdf->download('Laporan_Data_Aset_Tetap_' . $data['filenameSuffix'] . '.pdf');
+    }
+
+    /**
+     * Download Laporan Data Aset Tetap Excel (Multi-Sheet Per Bulan)
+     */
+    public function downloadLaporanAsetTetapExcel(Request $request)
+    {
+        $data = $this->buildLaporanDataAsetTetapData($request);
+        $filename = 'Laporan_Data_Aset_Tetap_' . $data['filenameSuffix'] . '.xlsx';
+
+        return Excel::download(new LaporanDataAsetTetapExport($data['monthlyRecaps']), $filename);
     }
 
     private function prepareTransaksiKeluarData($request) { return []; }

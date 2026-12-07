@@ -166,7 +166,7 @@
 
   /* TOMBOL IMPORT & HEADER ACTIONS */
   .header-actions {
-    display: flex; gap: 12px; align-items: center;
+    display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
   }
   .btn-import {
     display: flex; align-items: center; gap: 7px;
@@ -313,6 +313,18 @@
         <p>{{ $persediaan->total() }} data ditemukan</p>
       </div>
       <div class="header-actions">
+        <a href="{{ route('adminpersediaan.laporan-data-persediaan.pdf', request()->query()) }}" class="btn-import" target="_blank" style="text-decoration:none; color:#1D4ED8; border-color:#93C5FD; background:#EFF6FF;">
+          <svg viewBox="0 0 24 24">
+            <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>
+          </svg>
+          Unduh PDF
+        </a>
+        <a href="{{ route('adminpersediaan.laporan-data-persediaan.excel', request()->query()) }}" class="btn-import" style="text-decoration:none; color:#047857; border-color:#6EE7B7; background:#ECFDF5;">
+          <svg viewBox="0 0 24 24">
+            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm1.5 14.5h-2l-1.5-2.3-1.5 2.3h-2l2.5-3.5L8.7 9.5h2l1.3 2 1.3-2h2l-2.3 3.5 2.5 3.5zM13 9V3.5L18.5 9H13z"/>
+          </svg>
+          Unduh Excel
+        </a>
         <button onclick="openModal('importModal')" class="btn-import">
           <svg viewBox="0 0 24 24">
             <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>

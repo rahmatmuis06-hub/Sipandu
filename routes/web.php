@@ -238,6 +238,9 @@ Route::middleware('auth')->group(function () {
             Route::post('/permintaan/{permintaan}/upload-bast', [AdminPersediaanController::class, 'uploadSuratBast'])->name('upload-bast');
 
             //LAPORAN
+            Route::get('/laporan-data-persediaan', [AdminPersediaanController::class, 'laporanDataPersediaan'])->name('laporan-data-persediaan');
+            Route::get('/laporan-data-persediaan/pdf', [AdminPersediaanController::class, 'downloadLaporanDataPersediaan'])->name('laporan-data-persediaan.pdf');
+            Route::get('/laporan-data-persediaan/excel', [AdminPersediaanController::class, 'downloadLaporanDataPersediaanExcel'])->name('laporan-data-persediaan.excel');
             Route::get('/laporan-permintaan-persediaan', [AdminPersediaanController::class, 'laporanPermintaanPersediaan'])->name('laporan-permintaan-persediaan');
             Route::get('/laporan-transaksi-masuk', [AdminPersediaanController::class, 'laporanTransaksiMasuk'])->name('laporan-transaksi-masuk');
             Route::get('/laporan-transaksi-masuk/pdf', [AdminPersediaanController::class, 'downloadLaporanTransaksiMasuk'])->name('laporan-transaksi-masuk.pdf');
@@ -398,6 +401,9 @@ Route::middleware('auth')->group(function () {
             // 📊 LAPORAN & ANALITIK (BARU ⭐)
             Route::get('/laporan', [LaporanController::class, 'index'])->name('laporan');
             Route::get('/laporan/filter', [LaporanController::class, 'filter'])->name('laporan.filter');
+            Route::get('/laporan-data-aset-tetap', [LaporanController::class, 'laporanDataAsetTetap'])->name('laporan-data-aset-tetap');
+            Route::get('/laporan-data-aset-tetap/pdf', [LaporanController::class, 'downloadLaporanAsetTetapPdf'])->name('laporan-data-aset-tetap.pdf');
+            Route::get('/laporan-data-aset-tetap/excel', [LaporanController::class, 'downloadLaporanAsetTetapExcel'])->name('laporan-data-aset-tetap.excel');
             Route::get('/laporan-transaksi-keluar', [AdminAsettetapController::class, 'laporanTransaksiKeluar'])->name('laporan-transaksi-keluar');
 
             // 📥 DOWNLOAD ROUTES (LENGKAP)

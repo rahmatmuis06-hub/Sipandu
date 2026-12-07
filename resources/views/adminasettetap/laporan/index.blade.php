@@ -468,6 +468,20 @@
 
                     <div class="dl-grid">
 
+                        <!-- Data Aset Tetap -->
+                        <div class="dl-card orange">
+                            <div class="dl-icon" style="background:#FFEDD5">
+                                <i class="fas fa-database" style="color:#EA580C"></i>
+                            </div>
+                            <h4 class="font-bold text-sm text-gray-800 mb-0.5">Data Aset Tetap</h4>
+                            <p class="text-xs text-gray-400 mb-3">{{ number_format($stats['total_asset'] ?? 0) }} aset</p>
+                            <div class="flex justify-center gap-1 flex-wrap">
+                                <a href="{{ route('adminasettetap.laporan-data-aset-tetap.pdf', request()->query()) }}" target="_blank" class="px-2 py-1 bg-red-50 text-[9px] font-bold text-red-600 rounded hover:bg-red-500 hover:text-white transition-colors">PDF</a>
+                                <a href="{{ route('adminasettetap.laporan-data-aset-tetap.excel', request()->query()) }}" class="px-2 py-1 bg-green-50 text-[9px] font-bold text-green-700 rounded hover:bg-green-600 hover:text-white transition-colors">EXCEL</a>
+                                <a href="{{ route('adminasettetap.laporan-data-aset-tetap', request()->query()) }}" class="px-2 py-1 bg-blue-50 text-[9px] font-bold text-blue-700 rounded hover:bg-blue-600 hover:text-white transition-colors">Lihat</a>
+                            </div>
+                        </div>
+
                         <!-- Transaksi Masuk -->
                         <a href="{{ route('adminasettetap.transaksi-masuk.download', request()->query()) }}" class="dl-card green" target="_blank">
                             <div class="dl-icon" style="background:#DCFCE7">
