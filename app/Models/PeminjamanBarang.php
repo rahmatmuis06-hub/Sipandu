@@ -130,6 +130,46 @@ class PeminjamanBarang extends Model
     }
 
     /**
+     * Periksa apakah pengajuan peminjaman barang ini memuat aset kategori kendaraan.
+     */
+    public function containsKendaraanAsset(): bool
+    {
+        $this->loadMissing('items.asetTetap');
+
+        if ($this->items->isNotEmpty()) {
+            foreach ($this->items as $detail) {
+                if (AssetTetap::isKendaraanCategory($detail->kategori)) {
+                    return true;
+                }
+                if ($detail->asetTetap && $detail->asetTetap->isKendaraan()) {
+                    return true;
+                }
+            }
+        }
+
+        if (AssetTetap::isKendaraanCategory($this->kategori)) {
+            return true;
+        }
+
+        if (!empty($this->kode_barang) && $this->nup !== 'Multi-NUP') {
+            $aset = null;
+            if (!empty($this->nup) && $this->nup !== '-') {
+                $aset = AssetTetap::where('kode_barang', $this->kode_barang)
+                    ->where('nup', $this->nup)
+                    ->first();
+            }
+            if (!$aset) {
+                $aset = AssetTetap::where('kode_barang', $this->kode_barang)->first();
+            }
+            if ($aset && $aset->isKendaraan()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Relasi dengan surat persetujuan
      */
     // public function suratPersetujuan()

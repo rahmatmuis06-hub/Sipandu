@@ -771,23 +771,47 @@
             </div>
 
             <div class="table-card">
-                <div style="display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap; align-items:center;">
-                    <a href="{{ route('adminasettetap.data-aset-tetap') }}" style="text-decoration:none; padding:7px 14px; border-radius:20px; font-size:12.5px; font-weight:600; background:{{ !request('kondisi') ? '#2563eb' : '#fff' }}; color:{{ !request('kondisi') ? '#fff' : '#64748b' }}; border:1px solid #e2e8f0;">
-                        Semua Aset ({{ $stats['total'] ?? 0 }})
+                @php
+                    $activeJenis = request('jenis');
+                    $activeKondisi = request('kondisi');
+                    $activeSearch = request('search');
+                @endphp
+                <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; align-items:center;">
+                    <span style="font-size:12px; font-weight:700; color:#475569; margin-right:4px;">Pemisahan Jenis:</span>
+                    <a href="{{ route('adminasettetap.data-aset-tetap', array_filter(['kondisi' => $activeKondisi, 'search' => $activeSearch])) }}" style="text-decoration:none; padding:7px 14px; border-radius:20px; font-size:12.5px; font-weight:600; background:{{ !$activeJenis ? '#0f172a' : '#fff' }}; color:{{ !$activeJenis ? '#fff' : '#475569' }}; border:1px solid #cbd5e1;">
+                        Semua Jenis ({{ $stats['total'] ?? 0 }})
                     </a>
-                    <a href="{{ route('adminasettetap.data-aset-tetap', ['kondisi' => 'Baik']) }}" style="text-decoration:none; padding:7px 14px; border-radius:20px; font-size:12.5px; font-weight:600; background:{{ request('kondisi') == 'Baik' ? '#10b981' : '#fff' }}; color:{{ request('kondisi') == 'Baik' ? '#fff' : '#166534' }}; border:1px solid #e2e8f0;">
+                    <a href="{{ route('adminasettetap.data-aset-tetap', array_filter(['jenis' => 'aset', 'kondisi' => $activeKondisi, 'search' => $activeSearch])) }}" style="text-decoration:none; padding:7px 14px; border-radius:20px; font-size:12.5px; font-weight:600; background:{{ in_array($activeJenis, ['aset', 'non_kendaraan']) ? '#2563eb' : '#fff' }}; color:{{ in_array($activeJenis, ['aset', 'non_kendaraan']) ? '#fff' : '#1d4ed8' }}; border:1px solid #bfdbfe;">
+                        Aset Tetap / Barang ({{ $stats['non_kendaraan'] ?? 0 }})
+                    </a>
+                    <a href="{{ route('adminasettetap.data-aset-tetap', array_filter(['jenis' => 'kendaraan', 'kondisi' => $activeKondisi, 'search' => $activeSearch])) }}" style="text-decoration:none; padding:7px 14px; border-radius:20px; font-size:12.5px; font-weight:600; background:{{ $activeJenis === 'kendaraan' ? '#d97706' : '#fff' }}; color:{{ $activeJenis === 'kendaraan' ? '#fff' : '#b45309' }}; border:1px solid #fde68a;">
+                        Khusus Kendaraan ({{ $stats['kendaraan'] ?? 0 }})
+                    </a>
+                </div>
+
+                <div style="display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap; align-items:center;">
+                    <a href="{{ route('adminasettetap.data-aset-tetap', array_filter(['jenis' => $activeJenis, 'search' => $activeSearch])) }}" style="text-decoration:none; padding:7px 14px; border-radius:20px; font-size:12.5px; font-weight:600; background:{{ !$activeKondisi ? '#2563eb' : '#fff' }}; color:{{ !$activeKondisi ? '#fff' : '#64748b' }}; border:1px solid #e2e8f0;">
+                        Semua Kondisi ({{ $stats['total'] ?? 0 }})
+                    </a>
+                    <a href="{{ route('adminasettetap.data-aset-tetap', array_filter(['jenis' => $activeJenis, 'kondisi' => 'Baik', 'search' => $activeSearch])) }}" style="text-decoration:none; padding:7px 14px; border-radius:20px; font-size:12.5px; font-weight:600; background:{{ $activeKondisi == 'Baik' ? '#10b981' : '#fff' }}; color:{{ $activeKondisi == 'Baik' ? '#fff' : '#166534' }}; border:1px solid #e2e8f0;">
                         🟢 Baik ({{ $stats['baik'] ?? 0 }})
                     </a>
-                    <a href="{{ route('adminasettetap.data-aset-tetap', ['kondisi' => 'Rusak Ringan']) }}" style="text-decoration:none; padding:7px 14px; border-radius:20px; font-size:12.5px; font-weight:600; background:{{ request('kondisi') == 'Rusak Ringan' ? '#f59e0b' : '#fff' }}; color:{{ request('kondisi') == 'Rusak Ringan' ? '#fff' : '#92400e' }}; border:1px solid #e2e8f0;">
+                    <a href="{{ route('adminasettetap.data-aset-tetap', array_filter(['jenis' => $activeJenis, 'kondisi' => 'Rusak Ringan', 'search' => $activeSearch])) }}" style="text-decoration:none; padding:7px 14px; border-radius:20px; font-size:12.5px; font-weight:600; background:{{ $activeKondisi == 'Rusak Ringan' ? '#f59e0b' : '#fff' }}; color:{{ $activeKondisi == 'Rusak Ringan' ? '#fff' : '#92400e' }}; border:1px solid #e2e8f0;">
                         🟡 Rusak Ringan ({{ $stats['rusak_ringan'] ?? 0 }})
                     </a>
-                    <a href="{{ route('adminasettetap.data-aset-tetap', ['kondisi' => 'Rusak Berat']) }}" style="text-decoration:none; padding:7px 14px; border-radius:20px; font-size:12.5px; font-weight:600; background:{{ request('kondisi') == 'Rusak Berat' ? '#ef4444' : '#fff' }}; color:{{ request('kondisi') == 'Rusak Berat' ? '#fff' : '#991b1b' }}; border:1px solid #e2e8f0;">
+                    <a href="{{ route('adminasettetap.data-aset-tetap', array_filter(['jenis' => $activeJenis, 'kondisi' => 'Rusak Berat', 'search' => $activeSearch])) }}" style="text-decoration:none; padding:7px 14px; border-radius:20px; font-size:12.5px; font-weight:600; background:{{ $activeKondisi == 'Rusak Berat' ? '#ef4444' : '#fff' }}; color:{{ $activeKondisi == 'Rusak Berat' ? '#fff' : '#991b1b' }}; border:1px solid #e2e8f0;">
                         🔴 Rusak Berat ({{ $stats['rusak_berat'] ?? 0 }})
                     </a>
                 </div>
 
                 <div class="table-toolbar">
                     <form method="GET" action="{{ route('adminasettetap.data-aset-tetap') }}" class="search-wrap">
+                        @if($activeJenis)
+                            <input type="hidden" name="jenis" value="{{ $activeJenis }}">
+                        @endif
+                        @if($activeKondisi)
+                            <input type="hidden" name="kondisi" value="{{ $activeKondisi }}">
+                        @endif
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="#94A3B8">
                             <path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
                         </svg>
@@ -819,7 +843,14 @@
                                 <td><span class="status-badge" style="background:#F1F5F9; color:#475569; font-weight:700; font-family:monospace;">{{ $aset->nup ?? '-' }}</span></td>
                                 <td>{{ $aset->nama_barang ?? '-' }}</td>
                                 <td>{{ $aset->merek ?? '-' }}</td>
-                                <td>{{ $aset->kategori ?? '-' }}</td>
+                                <td>
+                                    {{ $aset->kategori ?? '-' }}
+                                    @if($aset->isKendaraan())
+                                        <div style="margin-top:4px;">
+                                            <span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:10.5px; font-weight:700; background:#FEF3C7; color:#B45309; border:1px solid #FDE68A;">Khusus Peminjaman Kendaraan</span>
+                                        </div>
+                                    @endif
+                                </td>
                                 <td>
                                     @php $kondisi = $aset->kondisi ?? 'baik'; @endphp
                                     <span class="status-badge status-{{ str_replace(' ', '-', $kondisi) }}">

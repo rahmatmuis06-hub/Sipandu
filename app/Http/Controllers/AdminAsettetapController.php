@@ -59,8 +59,20 @@ class AdminAsettetapController extends Controller
     // ========== DATA ASET TETAP - INDEX (sudah ada, update query) ==========
     public function dataAsetTetap(Request $request)
     {
-        $query = AssetTetap::query()
-            ->when($request->filled('search'), function ($q) use ($request) {
+        $jenis = $request->get('jenis');
+        $query = AssetTetap::query();
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('detail_kendaraan')) {
+            $query->with('detailKendaraan');
+        }
+
+        if ($jenis === 'kendaraan') {
+            $query->onlyKendaraan();
+        } elseif (in_array($jenis, ['aset', 'non_kendaraan'], true)) {
+            $query->excludeKendaraan();
+        }
+
+        $query->when($request->filled('search'), function ($q) use ($request) {
                 $q->where(function ($subQ) use ($request) {
                     $subQ->where('nama_barang', 'like', "%{$request->search}%")
                         ->orWhere('kode_barang', 'like', "%{$request->search}%")
@@ -91,10 +103,12 @@ class AdminAsettetapController extends Controller
             ->get();
 
         $stats = [
-            'total' => AssetTetap::count(),
-            'baik' => AssetTetap::whereIn('kondisi', ['Baik', 'baik'])->count(),
-            'rusak_ringan' => AssetTetap::whereIn('kondisi', ['Rusak Ringan', 'rusak ringan'])->count(),
-            'rusak_berat' => AssetTetap::whereIn('kondisi', ['Rusak Berat', 'rusak berat'])->count(),
+            'total'         => AssetTetap::count(),
+            'non_kendaraan' => AssetTetap::excludeKendaraan()->count(),
+            'kendaraan'     => AssetTetap::onlyKendaraan()->count(),
+            'baik'          => AssetTetap::whereIn('kondisi', ['Baik', 'baik'])->count(),
+            'rusak_ringan'  => AssetTetap::whereIn('kondisi', ['Rusak Ringan', 'rusak ringan'])->count(),
+            'rusak_berat'   => AssetTetap::whereIn('kondisi', ['Rusak Berat', 'rusak berat'])->count(),
         ];
 
         // ✅ FIXED: Pass asetTetapOptions dan stats to view
@@ -245,8 +259,7 @@ class AdminAsettetapController extends Controller
                         'status'            => $itemData['status'] ?? 'Tersedia',
                     ]);
 
-                    $kat = strtolower(trim($itemData['kategori']));
-                    if (str_contains($kat, 'kendaraan') || str_contains($kat, 'angkutan bermotor')) {
+                    if (AssetTetap::isKendaraanCategory($itemData['kategori'] ?? null)) {
                         \App\Models\DetailKendaraan::create([
                             'aset_tetap_id' => $aset->id,
                             'nomor_polisi'  => $itemData['nomor_polisi'] ?? null,
@@ -298,8 +311,7 @@ class AdminAsettetapController extends Controller
             'status'            => $request->status,
         ]);
 
-        $kat = strtolower(trim($request->kategori));
-        if (str_contains($kat, 'kendaraan') || str_contains($kat, 'angkutan bermotor')) {
+        if (AssetTetap::isKendaraanCategory($request->kategori)) {
             \App\Models\DetailKendaraan::create([
                 'aset_tetap_id' => $aset->id,
                 'nomor_polisi'   => $request->nomor_polisi,
@@ -376,9 +388,7 @@ class AdminAsettetapController extends Controller
         ]);
 
         // 3. Update Data Kendaraan
-        $kat = strtolower(trim($request->kategori));
-
-        if (str_contains($kat, 'kendaraan') || str_contains($kat, 'angkutan bermotor')) {
+        if (AssetTetap::isKendaraanCategory($request->kategori)) {
             
             // DETEKTOR 1: JIKA MASUK KE SINI, BERARTI KATEGORI BENAR
             // dd('VALIDASI LOLOS & KATEGORI COCOK!', $request->all());
@@ -1237,6 +1247,10 @@ class AdminAsettetapController extends Controller
                 }
 
                 if ($request->action == 'teruskan' || $request->action == 'setuju') {
+                    if ($peminjaman->containsKendaraanAsset()) {
+                        return ['error' => 'Peminjaman aset kendaraan tidak diperbolehkan melalui Peminjaman Barang. Silakan tolak pengajuan ini dan arahkan peminjam ke menu Peminjaman Kendaraan.'];
+                    }
+
                     // Diteruskan ke Kasubag untuk persetujuan
                     $peminjaman->status = 'diteruskan_kasubag';
                     $peminjaman->reviewed_by_adminasettetap_id = auth()->id();

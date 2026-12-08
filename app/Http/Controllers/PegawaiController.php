@@ -117,9 +117,9 @@ class PegawaiController extends Controller
      */
     public function peminjamanBarang(Request $request)
     {
-        $asetTetap = AssetTetap::where('status', 'Tersedia')
-            ->where('kondisi', '!=', 'rusak berat')
-            ->where('kategori', '!=', 'Kendaraan')
+        $asetTetap = AssetTetap::excludeKendaraan()
+            ->where('status', 'Tersedia')
+            ->whereRaw("LOWER(COALESCE(kondisi, '')) != ?", ['rusak berat'])
             ->orderBy('nama_barang', 'asc')
             ->orderBy('kode_barang', 'asc')
             ->orderByRaw('CASE WHEN nup IS NULL OR nup = "" THEN 1 ELSE 0 END, CAST(nup AS UNSIGNED) ASC, nup ASC')
@@ -156,12 +156,26 @@ class PegawaiController extends Controller
                 'deskripsi_peruntukan.required' => 'Tujuan penggunaan barang wajib diisi.',
             ]);
 
-            // Validasi bentrok & ambil detail setiap item
+            // Validasi kendaraan, bentrok & ambil detail setiap item
             $collectedItems = [];
             foreach ($request->items as $item) {
                 $kodeBarang = $item['kode_barang'];
                 $nup = $item['nup'] ?? null;
                 $jumlah = (int)$item['jumlah'];
+
+                $aset = AssetTetap::where('kode_barang', $kodeBarang)
+                    ->when($nup, fn($q) => $q->where('nup', $nup))
+                    ->first();
+
+                if (!$aset) {
+                    return back()->withErrors(['items' => "Aset {$kodeBarang} tidak ditemukan dalam sistem."])->withInput();
+                }
+
+                if ($aset->isKendaraan()) {
+                    return back()->withErrors([
+                        'items' => "Aset {$aset->nama_barang} ({$aset->kode_barang}) termasuk kategori kendaraan dan tidak dapat dipinjam melalui Peminjaman Barang. Silakan ajukan melalui menu Peminjaman Kendaraan."
+                    ])->withInput();
+                }
 
                 // Cek bentrok di detail_peminjaman_barang
                 $bentrokDetail = DetailPeminjamanBarang::where('kode_barang', $kodeBarang)
@@ -209,14 +223,6 @@ class PegawaiController extends Controller
                     return back()->withErrors([
                         'items' => "Barang {$kodeBarang}{$labelNup} belum dikembalikan oleh peminjam sebelumnya."
                     ])->withInput();
-                }
-
-                $aset = AssetTetap::where('kode_barang', $kodeBarang)
-                    ->when($nup, fn($q) => $q->where('nup', $nup))
-                    ->first();
-
-                if (!$aset) {
-                    return back()->withErrors(['items' => "Aset {$kodeBarang} tidak ditemukan dalam sistem."])->withInput();
                 }
 
                 $collectedItems[] = [
@@ -300,6 +306,20 @@ class PegawaiController extends Controller
             'deskripsi_peruntukan.required' => 'Tujuan penggunaan barang wajib diisi.',
         ]);
 
+        $aset = AssetTetap::where('kode_barang', $request->kode_barang)
+            ->when($request->filled('nup'), fn($q) => $q->where('nup', $request->nup))
+            ->first();
+
+        if (!$aset) {
+            return back()->withErrors(['kode_barang' => 'Aset yang dipilih tidak ditemukan dalam sistem.'])->withInput();
+        }
+
+        if ($aset->isKendaraan()) {
+            return back()->withErrors([
+                'kode_barang' => "Aset {$aset->nama_barang} ({$aset->kode_barang}) termasuk kategori kendaraan dan tidak dapat dipinjam melalui Peminjaman Barang. Silakan ajukan melalui menu Peminjaman Kendaraan."
+            ])->withInput();
+        }
+
         // Cek bentrok
         $bentrokTanggal = DetailPeminjamanBarang::where('kode_barang', $request->kode_barang)
             ->when($request->filled('nup'), fn($q) => $q->where('nup', $request->nup))
@@ -325,10 +345,6 @@ class PegawaiController extends Controller
                 'kode_barang' => 'Barang ini' . $labelNup . ' sudah memiliki jadwal peminjaman/booking pada rentang tanggal tersebut. Silakan pilih NUP lain atau cek Riwayat Peminjaman Anda di sebelah kanan.'
             ])->withInput();
         }
-
-        $aset = AssetTetap::where('kode_barang', $request->kode_barang)
-                ->when($request->nup, fn($q) => $q->where('nup', $request->nup))
-                ->firstOrFail();
 
         $peminjaman = DB::transaction(function() use ($request, $aset) {
             $parent = PeminjamanBarang::create([
@@ -724,9 +740,15 @@ class PegawaiController extends Controller
      */
     public function peminjamanKendaraan()
     {
-        $kendaraan = AssetTetap::whereIn('kategori', ['Kendaraan', 'ALAT ANGKUTAN BERMOTOR'])
+        $kendaraanQuery = AssetTetap::onlyKendaraan()
             ->where('status', 'Tersedia')
-            ->get();
+            ->whereRaw("LOWER(COALESCE(kondisi, '')) != ?", ['rusak berat']);
+
+        if (Schema::hasTable('detail_kendaraan')) {
+            $kendaraanQuery->with('detailKendaraan');
+        }
+
+        $kendaraan = $kendaraanQuery->orderBy('nama_barang', 'asc')->get();
 
         $riwayat = PeminjamanKendaraan::where('user_id', auth()->id())
             ->orderBy('created_at', 'desc')
@@ -777,6 +799,10 @@ class PegawaiController extends Controller
 
                 if (!$aset) {
                     return 'Data aset kendaraan tidak ditemukan.';
+                }
+
+                if (!$aset->isKendaraan()) {
+                    return 'Aset yang dipilih bukan kategori kendaraan dan tidak dapat dipinjam melalui menu ini. Silakan ajukan melalui menu Peminjaman Barang.';
                 }
 
                 $targetNup = $request->filled('nup') ? $request->nup : $aset->nup;

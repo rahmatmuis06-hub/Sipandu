@@ -323,6 +323,10 @@ class KasubagController extends Controller
             }
 
             if ($request->action == 'setuju') {
+                if ($peminjaman->containsKendaraanAsset()) {
+                    return ['error' => 'Peminjaman aset kendaraan tidak diperbolehkan disetujui melalui Peminjaman Barang. Silakan tolak pengajuan ini dan arahkan peminjam ke menu Peminjaman Kendaraan.'];
+                }
+
                 $peminjaman->status = 'disetujui';
                 $peminjaman->approved_by_kasubag_id = auth()->id();
                 $peminjaman->approved_by_kasubag_date = now();
@@ -740,17 +744,8 @@ class KasubagController extends Controller
         $startDate = $request->get('start_date');
         $endDate = $request->get('end_date');
 
-        // Master Unit Kendaraan (Aset Tetap kategori kendaraan/angkutan)
-        $unitKendaraan = AssetTetap::where(function ($q) {
-            $q->where('kategori', 'like', '%kendaraan%')
-              ->orWhere('kategori', 'like', '%angkutan%')
-              ->orWhere('nama_barang', 'like', '%mobil%')
-              ->orWhere('nama_barang', 'like', '%motor%')
-              ->orWhere('nama_barang', 'like', '%innova%')
-              ->orWhere('nama_barang', 'like', '%avanza%')
-              ->orWhere('nama_barang', 'like', '%hilux%')
-              ->orWhere('nama_barang', 'like', '%kendaraan%');
-        })->get();
+        // Master Unit Kendaraan (Aset Tetap kategori kendaraan/angkutan bermotor)
+        $unitKendaraan = AssetTetap::onlyKendaraan()->get();
 
         // Riwayat / Pengajuan Peminjaman Kendaraan
         $query = PeminjamanKendaraan::with(['user', 'approvedByKasubag']);

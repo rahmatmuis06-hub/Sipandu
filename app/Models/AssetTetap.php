@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 
 class AssetTetap extends Model
 {
@@ -80,6 +82,75 @@ class AssetTetap extends Model
     public function detailKendaraan()
     {
         return $this->hasOne(DetailKendaraan::class, 'aset_tetap_id', 'id');
+    }
+
+    /**
+     * Tentukan apakah string kategori termasuk klasifikasi kendaraan bermotor.
+     */
+    public static function isKendaraanCategory(?string $kategori): bool
+    {
+        $kat = strtolower(trim((string) $kategori));
+        if ($kat === '') {
+            return false;
+        }
+
+        return str_contains($kat, 'kendaraan')
+            || str_contains($kat, 'angkutan')
+            || in_array($kat, ['mobil', 'motor'], true);
+    }
+
+    /**
+     * Periksa apakah aset tetap ini termasuk kendaraan (dari kategori maupun detail_kendaraan).
+     */
+    public function isKendaraan(): bool
+    {
+        if (self::isKendaraanCategory($this->kategori)) {
+            return true;
+        }
+
+        if (Schema::hasTable('detail_kendaraan')) {
+            return $this->relationLoaded('detailKendaraan')
+                ? $this->detailKendaraan !== null
+                : $this->detailKendaraan()->exists();
+        }
+
+        return false;
+    }
+
+    /**
+     * Scope query untuk hanya menampilkan aset tetap kategori kendaraan.
+     */
+    public function scopeOnlyKendaraan(Builder $query): Builder
+    {
+        $hasDetailTable = Schema::hasTable('detail_kendaraan');
+
+        return $query->where(function (Builder $q) use ($hasDetailTable) {
+            $q->whereRaw("LOWER(COALESCE(kategori, '')) LIKE ?", ['%kendaraan%'])
+                ->orWhereRaw("LOWER(COALESCE(kategori, '')) LIKE ?", ['%angkutan%'])
+                ->orWhereRaw("LOWER(TRIM(COALESCE(kategori, ''))) IN ('mobil', 'motor')");
+
+            if ($hasDetailTable) {
+                $q->orWhereHas('detailKendaraan');
+            }
+        });
+    }
+
+    /**
+     * Scope query untuk mengecualikan seluruh aset kategori kendaraan.
+     */
+    public function scopeExcludeKendaraan(Builder $query): Builder
+    {
+        $hasDetailTable = Schema::hasTable('detail_kendaraan');
+
+        return $query->where(function (Builder $q) use ($hasDetailTable) {
+            $q->whereRaw("LOWER(COALESCE(kategori, '')) NOT LIKE ?", ['%kendaraan%'])
+                ->whereRaw("LOWER(COALESCE(kategori, '')) NOT LIKE ?", ['%angkutan%'])
+                ->whereRaw("LOWER(TRIM(COALESCE(kategori, ''))) NOT IN ('mobil', 'motor')");
+
+            if ($hasDetailTable) {
+                $q->whereDoesntHave('detailKendaraan');
+            }
+        });
     }
 
     protected static function boot()

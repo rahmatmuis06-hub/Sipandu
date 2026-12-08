@@ -917,7 +917,8 @@
             @endif
 
             <div style="font-size: 12px; color: #1d4ed8; background: #eff6ff; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; border: 1px solid #bfdbfe; font-weight: 500; display: flex; align-items: center; gap: 8px;">
-              <i class="fas fa-info-circle" style="color: #2563eb; font-size: 14px;"></i> <span><b>Informasi:</b> Peminjaman barang dapat diajukan mulai hari ini, sesuai ketersediaan barang dan persetujuan petugas.</span>
+              <i class="fas fa-info-circle" style="color: #2563eb; font-size: 14px; flex-shrink: 0;"></i>
+              <span><b>Informasi:</b> Menu ini khusus peminjaman aset tetap non-kendaraan. Aset kendaraan bermotor dipisahkan dan hanya dapat diajukan melalui menu <a href="{{ route('pegawai.peminjaman-kendaraan') }}" style="color:#1e40af; font-weight:700; text-decoration:underline;">Peminjaman Kendaraan</a>.</span>
             </div>
 
             <!-- PEMILIHAN ASET (BISA MULTI-ITEM) -->
