@@ -125,11 +125,40 @@ class PegawaiController extends Controller
             ->orderByRaw('CASE WHEN nup IS NULL OR nup = "" THEN 1 ELSE 0 END, CAST(nup AS UNSIGNED) ASC, nup ASC')
             ->get();
 
+        $groupedAsetTetap = $asetTetap
+            ->groupBy('kode_barang')
+            ->map(function ($group, $kodeBarang) {
+                $first = $group->first();
+                $units = $group->map(fn ($item) => [
+                    'id'          => $item->id,
+                    'kode_barang' => $item->kode_barang,
+                    'nup'         => (string) ($item->nup ?? ''),
+                    'nama_barang' => $item->nama_barang,
+                    'merek'       => $item->merek ?: '-',
+                    'kategori'    => $item->kategori ?: 'Umum',
+                    'lokasi'      => $item->lokasi ?: '-',
+                    'kondisi'     => $item->kondisi ?: 'baik',
+                    'jumlah'      => max(1, (int) ($item->jumlah ?? 1)),
+                ])->values()->all();
+
+                return [
+                    'kode_barang' => (string) $kodeBarang,
+                    'nama_barang' => $first->nama_barang,
+                    'kategori'    => $first->kategori ?: 'Umum',
+                    'merek_list'  => $group->pluck('merek')->filter()->unique()->values()->implode(', ') ?: '-',
+                    'total_nup'   => count($units),
+                    'total_unit'  => array_sum(array_column($units, 'jumlah')),
+                    'units'       => $units,
+                ];
+            })
+            ->values()
+            ->all();
+
         $riwayat = PeminjamanBarang::where('user_id', Auth::id())
             ->orderBy('created_at', 'desc')
             ->get();
 
-        return view('pegawai.peminjaman_barang', compact('asetTetap', 'riwayat'));
+        return view('pegawai.peminjaman_barang', compact('asetTetap', 'groupedAsetTetap', 'riwayat'));
     }
 
     public function storePeminjamanBarang(Request $request)
@@ -156,15 +185,16 @@ class PegawaiController extends Controller
                 'deskripsi_peruntukan.required' => 'Tujuan penggunaan barang wajib diisi.',
             ]);
 
-            // Validasi kendaraan, bentrok & ambil detail setiap item
+            // Validasi kendaraan, duplikasi NUP, stok, bentrok & ambil detail setiap item
             $collectedItems = [];
+            $seenKeys = [];
             foreach ($request->items as $item) {
                 $kodeBarang = $item['kode_barang'];
                 $nup = $item['nup'] ?? null;
                 $jumlah = (int)$item['jumlah'];
 
                 $aset = AssetTetap::where('kode_barang', $kodeBarang)
-                    ->when($nup, fn($q) => $q->where('nup', $nup))
+                    ->when($nup !== null && $nup !== '', fn($q) => $q->where('nup', $nup))
                     ->first();
 
                 if (!$aset) {
@@ -174,6 +204,24 @@ class PegawaiController extends Controller
                 if ($aset->isKendaraan()) {
                     return back()->withErrors([
                         'items' => "Aset {$aset->nama_barang} ({$aset->kode_barang}) termasuk kategori kendaraan dan tidak dapat dipinjam melalui Peminjaman Barang. Silakan ajukan melalui menu Peminjaman Kendaraan."
+                    ])->withInput();
+                }
+
+                $resolvedNup = (string) ($nup !== null && $nup !== '' ? $nup : ($aset->nup ?? ''));
+                $pairKey = $kodeBarang . '|' . $resolvedNup;
+                if (isset($seenKeys[$pairKey])) {
+                    $labelNup = $resolvedNup !== '' ? $resolvedNup : '-';
+                    return back()->withErrors([
+                        'items' => "NUP {$labelNup} untuk barang {$aset->nama_barang} ({$kodeBarang}) dipilih lebih dari sekali dalam daftar pinjaman."
+                    ])->withInput();
+                }
+                $seenKeys[$pairKey] = true;
+
+                $stokAset = (int) ($aset->jumlah ?? 0);
+                if ($stokAset > 0 && $jumlah > $stokAset) {
+                    $labelNup = $aset->nup ?: '-';
+                    return back()->withErrors([
+                        'items' => "Jumlah pinjam untuk {$aset->nama_barang} (NUP: {$labelNup}) melebihi stok unit NUP tersebut ({$stokAset} unit). Untuk meminjam lebih dari 1 unit barang yang sama, silakan pilih NUP lainnya."
                     ])->withInput();
                 }
 
@@ -237,18 +285,32 @@ class PegawaiController extends Controller
                 $first = $collectedItems[0]['aset'];
                 $totalJumlah = array_sum(array_column($collectedItems, 'jumlah'));
                 $totalItemCount = count($collectedItems);
+                $uniqueKodes = count(array_unique(array_map(fn ($c) => $c['aset']->kode_barang, $collectedItems)));
 
-                $namaBarangHeader = $totalItemCount > 1 
-                    ? "{$first->nama_barang} (+ " . ($totalItemCount - 1) . " barang lainnya)" 
-                    : $first->nama_barang;
+                if ($totalItemCount > 1 && $uniqueKodes === 1) {
+                    $nupList = array_map(fn ($c) => (string) ($c['nup'] ?: '-'), $collectedItems);
+                    $namaBarangHeader = "{$first->nama_barang} ({$totalItemCount} Unit)";
+                    $parentNup = count($nupList) <= 5
+                        ? implode(', ', $nupList)
+                        : implode(', ', array_slice($nupList, 0, 4)) . ' (+' . (count($nupList) - 4) . ' NUP)';
+                    $parentKategori = $first->kategori ?? '-';
+                    $parentMerek = $first->merek ?? '-';
+                } else {
+                    $namaBarangHeader = $totalItemCount > 1
+                        ? "{$first->nama_barang} (+ " . ($totalItemCount - 1) . " barang lainnya)"
+                        : $first->nama_barang;
+                    $parentNup = $totalItemCount > 1 ? 'Multi-NUP' : ($collectedItems[0]['nup'] ?? '-');
+                    $parentKategori = $totalItemCount > 1 ? 'Multi-Item' : ($first->kategori ?? '-');
+                    $parentMerek = $totalItemCount > 1 ? 'Beragam' : ($first->merek ?? '-');
+                }
 
                 $parent = PeminjamanBarang::create([
                     'user_id' => Auth::id(),
                     'nama_barang' => $namaBarangHeader,
                     'kode_barang' => $first->kode_barang,
-                    'nup' => $totalItemCount > 1 ? 'Multi-NUP' : ($collectedItems[0]['nup'] ?? '-'),
-                    'kategori' => $totalItemCount > 1 ? 'Multi-Item' : ($first->kategori ?? '-'),
-                    'merek' => $totalItemCount > 1 ? 'Beragam' : ($first->merek ?? '-'),
+                    'nup' => $parentNup,
+                    'kategori' => $parentKategori,
+                    'merek' => $parentMerek,
                     'jumlah' => $totalJumlah,
                     'request_date' => now(),
                     'tanggal_peminjaman' => $request->tanggal_peminjaman,
@@ -317,6 +379,14 @@ class PegawaiController extends Controller
         if ($aset->isKendaraan()) {
             return back()->withErrors([
                 'kode_barang' => "Aset {$aset->nama_barang} ({$aset->kode_barang}) termasuk kategori kendaraan dan tidak dapat dipinjam melalui Peminjaman Barang. Silakan ajukan melalui menu Peminjaman Kendaraan."
+            ])->withInput();
+        }
+
+        $stokAset = (int) ($aset->jumlah ?? 0);
+        if ($stokAset > 0 && (int) $request->jumlah > $stokAset) {
+            $labelNup = $aset->nup ?: '-';
+            return back()->withErrors([
+                'jumlah' => "Jumlah pinjam untuk {$aset->nama_barang} (NUP: {$labelNup}) melebihi stok unit NUP tersebut ({$stokAset} unit). Untuk meminjam lebih dari 1 unit barang yang sama, silakan pilih NUP lainnya."
             ])->withInput();
         }
 

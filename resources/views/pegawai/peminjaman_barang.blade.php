@@ -931,15 +931,14 @@
                 <div class="form-label"><i class="fas fa-search"></i> Cari Aset</div>
                 <select class="form-select" id="asetSelect">
                   <option value="">-- Ketik untuk mencari barang... --</option>
-                  @foreach($asetTetap as $aset)
-                  <option value="{{ $aset->kode_barang }}|{{ $aset->nup }}"
-                    data-kode="{{ $aset->kode_barang }}"
-                    data-nama="{{ $aset->nama_barang }}"
-                    data-merek="{{ $aset->merek }}"
-                    data-stok="{{ $aset->jumlah }}"
-                    data-kategori="{{ $aset->kategori }}"
-                    data-nup="{{ $aset->nup }}">
-                    {{ $aset->kode_barang }} - (NUP: {{ $aset->nup }}) {{ $aset->nama_barang }} 
+                  @foreach($groupedAsetTetap as $group)
+                    @php
+                      $previewNupText = $group['total_nup'] <= 5
+                          ? ' — NUP: ' . collect($group['units'])->pluck('nup')->filter()->implode(', ')
+                          : '';
+                    @endphp
+                  <option value="{{ $group['kode_barang'] }}">
+                    {{ $group['kode_barang'] }} - {{ $group['nama_barang'] }} (Tersedia: {{ $group['total_nup'] > 1 ? $group['total_nup'] . ' NUP' : $group['total_unit'] . ' Unit' }}{{ $previewNupText }})
                   </option>
                   @endforeach
                 </select>
@@ -958,13 +957,41 @@
 
               <div class="input-row" style="margin-bottom: 12px;">
                 <div class="form-group">
-                  <div class="form-label"><i class="fas fa-barcode"></i> NUP</div>
-                  <input type="text" class="form-input" id="nupInput" placeholder="Otomatis..." readonly style="background: #f1f5f9; cursor: not-allowed;">
+                  <div class="form-label"><i class="fas fa-cubes"></i> Jumlah Unit</div>
+                  <input type="number" class="form-input" id="inputJumlah" value="1" min="1" placeholder="1" oninput="handleJumlahUnitChange()">
+                  <div id="jumlahHelpText" style="font-size: 11px; color: var(--muted); margin-top: 4px; display: none;"></div>
                 </div>
                 <div class="form-group">
-                  <div class="form-label"><i class="fas fa-cubes"></i> Jumlah Unit</div>
-                  <input type="number" class="form-input" id="inputJumlah" value="1" min="1" placeholder="1">
+                  <div class="form-label"><i class="fas fa-barcode"></i> NUP Terpilih</div>
+                  <input type="text" class="form-input" id="nupInput" placeholder="Otomatis / Pilih di bawah..." readonly style="background: #f1f5f9; cursor: not-allowed;">
                 </div>
+              </div>
+
+              <!-- PANEL PEMILIH NUP -->
+              <div id="nupPickerBox" style="display: none; background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 12px; margin-bottom: 12px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+                  <div style="font-size: 12.5px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 6px;">
+                    <i class="fas fa-tags" style="color: var(--primary);"></i>
+                    <span>Pilih NUP yang Akan Dipinjam</span>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                    <span id="nupCounterBadge" style="font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #fef3c7; color: #b45309;">Terpilih: 0 / 1 NUP</span>
+                    <button type="button" id="btnAutoPilihNup" onclick="autoPilihNup()" style="font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 6px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; cursor: pointer;">
+                      Pilih Otomatis
+                    </button>
+                    <button type="button" id="btnResetNup" onclick="resetPilihanNup()" style="font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 6px; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; cursor: pointer;">
+                      Reset
+                    </button>
+                  </div>
+                </div>
+
+                <div id="nupSearchWrap" style="display: none; margin-bottom: 10px;">
+                  <input type="text" id="nupSearchInput" class="form-input" placeholder="Cari nomor NUP, merek, atau lokasi..." oninput="renderNupPicker()" style="padding: 8px 12px; font-size: 12px;">
+                </div>
+
+                <div id="nupChipsGrid" style="max-height: 210px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 8px;"></div>
+
+                <div id="nupPickerError" style="display: none; margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #dc2626; font-size: 11.5px; font-weight: 600;"></div>
               </div>
 
               <input type="hidden" id="kategoriInput">
@@ -1190,7 +1217,47 @@
   <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
   
   <script>
+    const GROUPED_ASET_MAP = @json(collect($groupedAsetTetap)->keyBy('kode_barang'));
     let daftarPinjaman = [];
+    let selectedNups = [];
+
+    function escapeHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function isNupInDaftar(kodeBarang, nup) {
+      return daftarPinjaman.some(
+        item => String(item.kode_barang) === String(kodeBarang) && String(item.nup) === String(nup)
+      );
+    }
+
+    function getActiveGroup() {
+      const select = document.getElementById('asetSelect');
+      if (!select || !select.value) return null;
+      return GROUPED_ASET_MAP[select.value] || null;
+    }
+
+    function getAvailableUnits(group) {
+      if (!group || !Array.isArray(group.units)) return [];
+      return group.units.filter(u => !isNupInDaftar(group.kode_barang, u.nup));
+    }
+
+    function showNupPickerError(msg) {
+      const errEl = document.getElementById('nupPickerError');
+      if (!errEl) return;
+      if (msg) {
+        errEl.textContent = msg;
+        errEl.style.display = 'block';
+      } else {
+        errEl.textContent = '';
+        errEl.style.display = 'none';
+      }
+    }
 
     $(document).ready(function() {
       // Inisialisasi Select2
@@ -1200,9 +1267,19 @@
         width: '100%'
       });
 
-      $('#asetSelect').on('select2:select select2:clear', function (e) {
+      $('#asetSelect').on('select2:select select2:clear', function () {
         updateDetailAset();
       });
+
+      const chipsGrid = document.getElementById('nupChipsGrid');
+      if (chipsGrid) {
+        chipsGrid.addEventListener('click', function (e) {
+          const card = e.target.closest('[data-nup-chip]');
+          if (!card || card.getAttribute('data-disabled') === '1') return;
+          const nup = card.getAttribute('data-nup-chip');
+          toggleNupSelection(nup);
+        });
+      }
 
       // Validasi dinamis tanggal peminjaman & pengembalian
       const tglPinjam = document.getElementById('tglPinjamInput');
@@ -1223,73 +1300,371 @@
 
     function updateDetailAset() {
       const select = document.getElementById('asetSelect');
-      const selected = select.options[select.selectedIndex];
+      const group = getActiveGroup();
       const previewBox = document.getElementById('previewBarang');
       const inputJumlah = document.getElementById('inputJumlah');
       const kategoriInput = document.getElementById('kategoriInput');
       const nupInput = document.getElementById('nupInput');
+      const helpText = document.getElementById('jumlahHelpText');
+      const searchInput = document.getElementById('nupSearchInput');
 
-      if (select.value !== "") {
-        document.getElementById('previewNama').innerText = selected.getAttribute('data-nama');
-        document.getElementById('previewMerek').innerText = "Merek: " + (selected.getAttribute('data-merek') || '-');
-        document.getElementById('previewStok').innerText = "Stok Tersedia: " + selected.getAttribute('data-stok');
+      selectedNups = [];
+      if (searchInput) searchInput.value = '';
+      showNupPickerError('');
 
-        inputJumlah.max = selected.getAttribute('data-stok');
-        kategoriInput.value = selected.getAttribute('data-kategori') || 'Umum';
-        nupInput.value = selected.getAttribute('data-nup') || '';
+      if (select.value !== "" && group) {
+        const availableUnits = getAvailableUnits(group);
+        const isMultiNup = group.units.length > 1;
+
+        document.getElementById('previewNama').innerText = group.nama_barang;
+        document.getElementById('previewMerek').innerText = "Merek: " + (group.merek_list || '-');
+        document.getElementById('previewStok').innerText = isMultiNup
+          ? ("Tersedia: " + availableUnits.length + " NUP")
+          : ("Stok Tersedia: " + (availableUnits.length > 0 ? availableUnits[0].jumlah : 0));
+
+        kategoriInput.value = group.kategori || 'Umum';
         previewBox.style.display = 'flex';
+
+        if (isMultiNup) {
+          inputJumlah.max = availableUnits.length;
+          inputJumlah.value = availableUnits.length > 0 ? 1 : 0;
+          if (availableUnits.length === 1) {
+            selectedNups = [String(availableUnits[0].nup)];
+          }
+          if (helpText) {
+            helpText.textContent = availableUnits.length > 0
+              ? `Maksimal ${availableUnits.length} NUP tersedia (pilih NUP di bawah).`
+              : 'Semua NUP untuk barang ini sudah ada di daftar pinjaman.';
+            helpText.style.display = 'block';
+          }
+        } else {
+          const single = group.units[0];
+          const availQty = availableUnits.length > 0 ? single.jumlah : 0;
+          inputJumlah.max = availQty;
+          inputJumlah.value = availQty > 0 ? 1 : 0;
+          if (availQty > 0) {
+            selectedNups = [String(single.nup)];
+          }
+          if (helpText) {
+            helpText.textContent = availQty > 0
+              ? `Stok unit NUP ${single.nup || '-'}: ${availQty} unit.`
+              : 'Barang ini sudah ada di daftar pinjaman.';
+            helpText.style.display = 'block';
+          }
+        }
+
+        renderNupPicker();
       } else {
         previewBox.style.display = 'none';
         kategoriInput.value = '';
         nupInput.value = '';
         inputJumlah.max = '';
+        inputJumlah.value = 1;
+        if (helpText) {
+          helpText.textContent = '';
+          helpText.style.display = 'none';
+        }
+        const box = document.getElementById('nupPickerBox');
+        if (box) box.style.display = 'none';
       }
+    }
+
+    function handleJumlahUnitChange() {
+      const group = getActiveGroup();
+      const inputJumlah = document.getElementById('inputJumlah');
+      showNupPickerError('');
+      if (!group) return;
+
+      const availableUnits = getAvailableUnits(group);
+      const isMultiNup = group.units.length > 1;
+      let targetQty = parseInt(inputJumlah.value, 10);
+
+      if (isNaN(targetQty) || targetQty < 1) {
+        targetQty = availableUnits.length > 0 ? 1 : 0;
+      }
+
+      if (isMultiNup) {
+        if (availableUnits.length > 0 && targetQty > availableUnits.length) {
+          targetQty = availableUnits.length;
+          inputJumlah.value = targetQty;
+        }
+        if (selectedNups.length > targetQty) {
+          selectedNups = selectedNups.slice(0, targetQty);
+        }
+      } else if (availableUnits.length > 0) {
+        const maxQty = availableUnits[0].jumlah;
+        if (targetQty > maxQty) {
+          targetQty = maxQty;
+          inputJumlah.value = targetQty;
+        }
+      }
+
+      renderNupPicker();
+    }
+
+    function toggleNupSelection(nup) {
+      const group = getActiveGroup();
+      if (!group) return;
+
+      const nupStr = String(nup ?? '');
+      if (isNupInDaftar(group.kode_barang, nupStr)) return;
+
+      const isMultiNup = group.units.length > 1;
+      if (!isMultiNup) {
+        selectedNups = [nupStr];
+        renderNupPicker();
+        return;
+      }
+
+      const availableUnits = getAvailableUnits(group);
+      const inputJumlah = document.getElementById('inputJumlah');
+      let targetQty = parseInt(inputJumlah.value, 10) || 1;
+      const existingIdx = selectedNups.indexOf(nupStr);
+
+      if (existingIdx !== -1) {
+        selectedNups.splice(existingIdx, 1);
+      } else {
+        if (selectedNups.length >= targetQty) {
+          if (selectedNups.length < availableUnits.length) {
+            targetQty = selectedNups.length + 1;
+            inputJumlah.value = targetQty;
+          } else {
+            return;
+          }
+        }
+        selectedNups.push(nupStr);
+      }
+
+      showNupPickerError('');
+      renderNupPicker();
+    }
+
+    function autoPilihNup() {
+      const group = getActiveGroup();
+      if (!group) return;
+
+      const availableUnits = getAvailableUnits(group);
+      if (availableUnits.length === 0) return;
+
+      const inputJumlah = document.getElementById('inputJumlah');
+      let targetQty = parseInt(inputJumlah.value, 10) || 1;
+      if (targetQty < 1) targetQty = 1;
+      if (targetQty > availableUnits.length) targetQty = availableUnits.length;
+      inputJumlah.value = targetQty;
+
+      selectedNups = selectedNups.filter(n => availableUnits.some(u => String(u.nup) === String(n))).slice(0, targetQty);
+      for (const u of availableUnits) {
+        if (selectedNups.length >= targetQty) break;
+        const nupStr = String(u.nup);
+        if (!selectedNups.includes(nupStr)) {
+          selectedNups.push(nupStr);
+        }
+      }
+
+      showNupPickerError('');
+      renderNupPicker();
+    }
+
+    function resetPilihanNup() {
+      const group = getActiveGroup();
+      if (!group) return;
+      if (group.units.length <= 1) return;
+      selectedNups = [];
+      showNupPickerError('');
+      renderNupPicker();
+    }
+
+    function renderNupPicker() {
+      const group = getActiveGroup();
+      const box = document.getElementById('nupPickerBox');
+      const grid = document.getElementById('nupChipsGrid');
+      const counter = document.getElementById('nupCounterBadge');
+      const searchWrap = document.getElementById('nupSearchWrap');
+      const searchInput = document.getElementById('nupSearchInput');
+      const btnAuto = document.getElementById('btnAutoPilihNup');
+      const btnReset = document.getElementById('btnResetNup');
+      const nupInput = document.getElementById('nupInput');
+      const inputJumlah = document.getElementById('inputJumlah');
+
+      if (!group || !box || !grid) {
+        if (box) box.style.display = 'none';
+        return;
+      }
+
+      const availableUnits = getAvailableUnits(group);
+      const isMultiNup = group.units.length > 1;
+      const targetQty = Math.max(1, parseInt(inputJumlah.value, 10) || 1);
+
+      box.style.display = 'block';
+      if (searchWrap) searchWrap.style.display = group.units.length > 5 ? 'block' : 'none';
+      if (btnAuto) btnAuto.style.display = isMultiNup && availableUnits.length > 0 ? 'inline-block' : 'none';
+      if (btnReset) btnReset.style.display = isMultiNup && availableUnits.length > 0 ? 'inline-block' : 'none';
+
+      selectedNups = selectedNups.filter(n => !isNupInDaftar(group.kode_barang, n));
+
+      if (nupInput) {
+        if (selectedNups.length > 0) {
+          nupInput.value = selectedNups.map(n => n || '-').join(', ');
+        } else if (availableUnits.length === 0) {
+          nupInput.value = 'Semua NUP sudah di daftar';
+        } else if (isMultiNup) {
+          nupInput.value = `Pilih ${Math.min(targetQty, availableUnits.length)} NUP di bawah`;
+        } else {
+          nupInput.value = '';
+        }
+      }
+
+      if (counter) {
+        if (!isMultiNup) {
+          counter.textContent = '1 NUP Tetap';
+          counter.style.background = '#DBEAFE';
+          counter.style.color = '#1D4ED8';
+        } else {
+          const validMatch = selectedNups.length === targetQty && availableUnits.length > 0;
+          counter.textContent = `Terpilih: ${selectedNups.length} / ${Math.min(targetQty, Math.max(availableUnits.length, targetQty))} NUP`;
+          counter.style.background = validMatch ? '#DCFCE7' : '#FEF3C7';
+          counter.style.color = validMatch ? '#15803D' : '#B45309';
+        }
+      }
+
+      const keyword = (searchInput ? searchInput.value : '').trim().toLowerCase();
+      const filteredUnits = group.units.filter(u => {
+        if (!keyword) return true;
+        return String(u.nup || '').toLowerCase().includes(keyword)
+          || String(u.merek || '').toLowerCase().includes(keyword)
+          || String(u.lokasi || '').toLowerCase().includes(keyword);
+      });
+
+      if (filteredUnits.length === 0) {
+        grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 14px; color: var(--muted); font-size: 12px;">NUP tidak ditemukan.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filteredUnits.map(u => {
+        const nupStr = String(u.nup ?? '');
+        const inDaftar = isNupInDaftar(group.kode_barang, nupStr);
+        const isSelected = !inDaftar && selectedNups.includes(nupStr);
+        const borderColor = inDaftar ? '#E2E8F0' : (isSelected ? '#2563EB' : '#CBD5E1');
+        const bgColor = inDaftar ? '#F8FAFC' : (isSelected ? '#EFF6FF' : '#FFFFFF');
+        const opacityStyle = inDaftar ? 'opacity: 0.55; cursor: not-allowed;' : 'cursor: pointer;';
+        const iconHtml = inDaftar
+          ? '<i class="fas fa-lock" style="color: #94A3B8; font-size: 11px;"></i>'
+          : (isSelected
+              ? '<i class="fas fa-check-square" style="color: #2563EB; font-size: 13px;"></i>'
+              : '<i class="far fa-square" style="color: #94A3B8; font-size: 13px;"></i>');
+        const kondisiWarn = String(u.kondisi || '').toLowerCase() === 'rusak ringan'
+          ? '<span style="display:inline-block; margin-top:3px; padding:1px 6px; border-radius:4px; background:#FEF3C7; color:#B45309; font-size:10px; font-weight:700;">Rusak Ringan</span>'
+          : '';
+        const statusLabel = inDaftar
+          ? '<div style="margin-top:3px; font-size:10px; font-weight:700; color:#64748B;">Sudah di daftar</div>'
+          : '';
+
+        return `
+          <div data-nup-chip="${escapeHtml(nupStr)}" data-disabled="${inDaftar ? '1' : '0'}"
+            style="border: 1.5px solid ${borderColor}; background: ${bgColor}; border-radius: 8px; padding: 8px 10px; transition: all .15s; ${opacityStyle}">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 3px;">
+              <span style="font-family: monospace; font-weight: 800; font-size: 12px; color: ${isSelected ? '#1D4ED8' : '#0F172A'};">NUP ${escapeHtml(nupStr || '-')}</span>
+              ${iconHtml}
+            </div>
+            <div style="font-size: 11px; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(u.merek)}">${escapeHtml(u.merek)}</div>
+            <div style="font-size: 10.5px; color: #64748B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(u.lokasi)}">${escapeHtml(u.lokasi)}</div>
+            ${kondisiWarn}
+            ${statusLabel}
+          </div>
+        `;
+      }).join('');
     }
 
     function tambahItemKeDaftarPinjam() {
       const select = document.getElementById('asetSelect');
-      if (!select.value) {
+      const group = getActiveGroup();
+      if (!select.value || !group) {
         alert('Silakan pilih barang terlebih dahulu!');
-        return;
+        return false;
       }
-      const selected = select.options[select.selectedIndex];
-      const kode = selected.getAttribute('data-kode');
-      const nama = selected.getAttribute('data-nama');
-      const merek = selected.getAttribute('data-merek') || '-';
-      const nup = selected.getAttribute('data-nup') || '';
+
+      const availableUnits = getAvailableUnits(group);
+      if (availableUnits.length === 0) {
+        showNupPickerError('Semua NUP untuk barang ini sudah masuk di daftar pinjaman.');
+        return false;
+      }
+
       const jumlahInput = document.getElementById('inputJumlah');
-      const jumlah = parseInt(jumlahInput.value) || 1;
+      const jumlah = parseInt(jumlahInput.value, 10) || 0;
 
       if (jumlah <= 0) {
-        alert('Jumlah pinjam minimal 1 unit!');
-        return;
+        showNupPickerError('Jumlah pinjam minimal 1 unit!');
+        return false;
       }
 
-      const existing = daftarPinjaman.find(item => item.kode_barang === kode && item.nup === nup);
-      if (existing) {
-        alert('Barang ini (NUP: ' + (nup || '-') + ') sudah ada di dalam daftar pinjaman.');
-        return;
-      }
+      const isMultiNup = group.units.length > 1;
 
-      daftarPinjaman.push({
-        kode_barang: kode,
-        nup: nup,
-        nama_barang: nama,
-        merek: merek,
-        jumlah: jumlah
-      });
+      if (isMultiNup) {
+        if (jumlah > availableUnits.length) {
+          showNupPickerError(`Jumlah unit (${jumlah}) melebihi sisa NUP yang tersedia (${availableUnits.length} NUP).`);
+          return false;
+        }
+        if (selectedNups.length !== jumlah) {
+          const msg = selectedNups.length < jumlah
+            ? `Anda mengisi ${jumlah} unit, tetapi baru memilih ${selectedNups.length} NUP. Silakan pilih ${jumlah - selectedNups.length} NUP lagi (atau klik Pilih Otomatis).`
+            : `Jumlah unit (${jumlah}) harus sama dengan jumlah NUP yang dipilih (${selectedNups.length} NUP).`;
+          showNupPickerError(msg);
+          return false;
+        }
+
+        for (const nupStr of selectedNups) {
+          const unit = group.units.find(u => String(u.nup) === String(nupStr));
+          if (!unit) continue;
+          if (isNupInDaftar(group.kode_barang, unit.nup)) {
+            showNupPickerError(`Barang ini (NUP: ${unit.nup || '-'}) sudah ada di dalam daftar pinjaman.`);
+            return false;
+          }
+          daftarPinjaman.push({
+            kode_barang: group.kode_barang,
+            nup: unit.nup,
+            nama_barang: unit.nama_barang || group.nama_barang,
+            merek: unit.merek || '-',
+            lokasi: unit.lokasi || '-',
+            jumlah: 1,
+          });
+        }
+      } else {
+        const singleUnit = group.units[0];
+        if (isNupInDaftar(group.kode_barang, singleUnit.nup)) {
+          showNupPickerError(`Barang ini (NUP: ${singleUnit.nup || '-'}) sudah ada di dalam daftar pinjaman.`);
+          return false;
+        }
+        if (jumlah > singleUnit.jumlah) {
+          showNupPickerError(`Jumlah melebihi stok NUP ini (${singleUnit.jumlah} unit).`);
+          return false;
+        }
+        daftarPinjaman.push({
+          kode_barang: group.kode_barang,
+          nup: singleUnit.nup,
+          nama_barang: singleUnit.nama_barang || group.nama_barang,
+          merek: singleUnit.merek || '-',
+          lokasi: singleUnit.lokasi || '-',
+          jumlah: jumlah,
+        });
+      }
 
       renderTabelPinjaman();
 
       // Reset form pilihan aset
+      selectedNups = [];
+      showNupPickerError('');
       $('#asetSelect').val('').trigger('change');
       updateDetailAset();
       jumlahInput.value = 1;
+      return true;
     }
 
     function hapusItemPinjam(idx) {
       daftarPinjaman.splice(idx, 1);
       renderTabelPinjaman();
+      if (getActiveGroup()) {
+        renderNupPicker();
+      }
     }
 
     function renderTabelPinjaman() {
@@ -1314,18 +1689,18 @@
           <tr style="border-bottom: 1px solid var(--border);">
             <td style="padding: 10px 12px; font-weight: 700; color: var(--muted);">${i + 1}</td>
             <td style="padding: 10px 12px;">
-              <div style="font-weight: 700; color: var(--text);">${item.nama_barang}</div>
-              <small style="color: var(--muted);">Merek: ${item.merek}</small>
-              <input type="hidden" name="items[${i}][kode_barang]" value="${item.kode_barang}">
-              <input type="hidden" name="items[${i}][nup]" value="${item.nup}">
-              <input type="hidden" name="items[${i}][jumlah]" value="${item.jumlah}">
+              <div style="font-weight: 700; color: var(--text);">${escapeHtml(item.nama_barang)}</div>
+              <small style="color: var(--muted);">Merek: ${escapeHtml(item.merek)}</small>
+              <input type="hidden" name="items[${i}][kode_barang]" value="${escapeHtml(item.kode_barang)}">
+              <input type="hidden" name="items[${i}][nup]" value="${escapeHtml(item.nup)}">
+              <input type="hidden" name="items[${i}][jumlah]" value="${escapeHtml(item.jumlah)}">
             </td>
             <td style="padding: 10px 12px;">
-              <div style="font-family: monospace; font-size: 11.5px; color: #1E293B;">${item.kode_barang}</div>
-              <small style="color: var(--primary); font-weight: 600;">NUP: ${item.nup || '-'}</small>
+              <div style="font-family: monospace; font-size: 11.5px; color: #1E293B;">${escapeHtml(item.kode_barang)}</div>
+              <small style="color: var(--primary); font-weight: 600;">NUP: ${escapeHtml(item.nup || '-')}</small>
             </td>
             <td style="padding: 10px 12px; font-weight: 700; color: #10B981;">
-              ${item.jumlah} Unit
+              ${escapeHtml(item.jumlah)} Unit
             </td>
             <td style="padding: 10px 12px; text-align: center;">
               <button type="button" onclick="hapusItemPinjam(${i})" style="background: #FEE2E2; color: #DC2626; border: none; border-radius: 6px; width: 28px; height: 28px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;" title="Hapus dari daftar">
@@ -1342,7 +1717,11 @@
       const select = document.getElementById('asetSelect');
       if (daftarPinjaman.length === 0) {
         if (select.value) {
-          tambahItemKeDaftarPinjam();
+          const added = tambahItemKeDaftarPinjam();
+          if (!added || daftarPinjaman.length === 0) {
+            e.preventDefault();
+            return;
+          }
         } else {
           e.preventDefault();
           alert('Silakan pilih minimal 1 barang dan klik "+ Tambahkan ke Daftar Pinjaman".');
