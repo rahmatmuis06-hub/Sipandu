@@ -1173,7 +1173,12 @@ class AdminPersediaanController extends Controller
     /** SHOW - Detail transaksi */
     public function showTransaksiKeluar(TransaksiKeluarPersediaan $transaksiKeluar)
     {
-        return response()->json($transaksiKeluar);
+        $fifoEnabled = PersediaanBatchService::isFifoEnabled();
+
+        return response()->json(array_merge($transaksiKeluar->toArray(), [
+            'fifo_enabled'      => $fifoEnabled,
+            'fifo_price_groups' => $fifoEnabled ? $transaksiKeluar->getFifoPriceGroups() : [],
+        ]));
     }
 
     /** EDIT - Form edit */
@@ -2786,6 +2791,8 @@ class AdminPersediaanController extends Controller
             'rata_rata_transaksi' => $totalTransaksi > 0 ? $totalNilai / $totalTransaksi : 0,
         ];
 
+        $fifoEnabled = PersediaanBatchService::isFifoEnabled();
+
         // Pastikan variabel total & rentang tanggal juga di-passing sebagai variabel terpisah
         return view('adminpersediian.laporan_transaksikeluar', compact(
             'transaksi',
@@ -2795,7 +2802,8 @@ class AdminPersediaanController extends Controller
             'totalNilai',
             'tanggalMulai',
             'tanggalSelesai',
-            'tanggalInput'
+            'tanggalInput',
+            'fifoEnabled'
         ));
     }
 
@@ -2812,13 +2820,15 @@ class AdminPersediaanController extends Controller
 
         // Ambil semua data tanpa pagination
         $transaksi = $query->orderBy('tanggal_input', 'desc')->orderBy('id', 'desc')->get();
+        $fifoEnabled = PersediaanBatchService::isFifoEnabled();
 
         // Generate PDF
         $pdf = Pdf::loadView('adminpersediian.pdf_laporan_transaksi_keluar', compact(
             'transaksi',
             'tanggalMulai',
             'tanggalSelesai',
-            'tanggalInput'
+            'tanggalInput',
+            'fifoEnabled'
         ))->setPaper('A4', 'landscape');
 
         $periodeSuffix = $this->buildDateRangeFilenameSuffix($filtered);

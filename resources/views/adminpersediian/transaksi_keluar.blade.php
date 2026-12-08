@@ -311,7 +311,8 @@
               data-jumlah_keluar="{{ $item->jumlah_keluar }}"
               data-satuan="{{ $item->satuan }}"
               data-harga="{{ $item->harga }}"
-              data-total="{{ $item->total }}">
+              data-total="{{ $item->total }}"
+              data-fifo-groups='@json(!empty($fifoEnabled) ? $item->getFifoPriceGroups() : [])'>
               <td><strong>{{ $transaksi->firstItem() + $loop->index }}</strong></td>
               <td>{{ $item->tanggal_input_format ?? $item->tanggal_input }}</td>
               <td>{{ $item->kode_kategori }}</td>
@@ -320,8 +321,8 @@
               <td>{{ Str::limit($item->nama_barang, 25) }}</td>
               <td><strong class="text-lg text-red-600">{{ number_format($item->jumlah_keluar) }}</strong></td>
               <td>{{ $item->satuan }}</td>
-              <td class="font-mono">{{ isset($item->harga_format) ? $item->harga_format : 'Rp ' . number_format($item->harga) }}</td>
-              <td class="font-mono font-semibold text-red-600">{{ isset($item->total_format) ? $item->total_format : 'Rp ' . number_format($item->total) }}</td>
+              <td class="font-mono">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled ?? false, 'column' => 'harga', 'mode' => 'web'])</td>
+              <td class="font-mono font-semibold text-red-600">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled ?? false, 'column' => 'total', 'mode' => 'web'])</td>
               <td>
                 <button onclick="openDetail({{ $item->id }})" class="action-btn" title="Detail">
                   <svg viewBox="0 0 24 24" fill="#4F6FFF"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
@@ -455,12 +456,16 @@
             <input type="text" name="satuan" id="create_satuan" class="form-input" readonly style="background: #F1F5F9; color: #64748B;" placeholder="Otomatis">
           </div>
           <div class="form-group">
-            <label class="form-label">Harga Satuan (Rp)</label>
-            <div style="display:flex; align-items:center; border:2px solid var(--border); border-radius:12px; overflow:hidden; background:#F1F5F9;">
+            <label class="form-label">
+              Harga Satuan (Rp)
+              <span id="create_harga_mode_badge" style="display:none; margin-left:6px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; background:#ECFDF5; color:#047857; border:1px solid #A7F3D0;"></span>
+            </label>
+            <div id="create_harga_input_wrap" style="display:flex; align-items:center; border:2px solid var(--border); border-radius:12px; overflow:hidden; background:#F1F5F9;">
               <span style="padding:12px 14px; font-size:13px; font-weight:700; color:var(--muted); border-right:2px solid var(--border); background:#E2E8F0; white-space:nowrap;">Rp</span>
               <input type="number" name="harga" id="create_harga" readonly
                 style="border:none; outline:none; width:100%; padding:14px 16px; font-family:inherit; font-size:14px; background:#F1F5F9; color: #64748B;">
             </div>
+            <div id="create_harga_fifo_display" style="display:none; width:100%; padding:13px 16px; border-radius:12px; border:2px solid #A7F3D0; background:#ECFDF5; color:#047857; font-size:13px; font-weight:700; line-height:1.4;"></div>
           </div>
         </div>
 
@@ -470,7 +475,7 @@
           <input type="text" id="create_total_display" readonly
             style="border:none; outline:none; width:100%; padding:14px 16px; font-family:inherit; font-size:18px; font-weight:800; color:var(--danger); background:#FFF5F5;" value="Rp 0">
         </div>
-        <div id="create_fifo_breakdown" style="display:none; margin-top:10px; padding:10px 14px; border-radius:10px; background:#EEF2FF; border:1px solid #C7D2FE; color:#3730A3; font-size:12px; line-height:1.5;"></div>
+        <div id="create_fifo_breakdown" style="display:none; margin-top:12px;"></div>
 
       </div>
 
@@ -592,12 +597,16 @@
             <input type="text" name="satuan" id="edit_satuan" class="form-input" required>
           </div>
           <div class="form-group">
-            <label class="form-label">Harga Satuan (Rp) <span style="color:var(--danger);">*</span></label>
-            <div style="display:flex; align-items:center; border:2px solid var(--border); border-radius:12px; overflow:hidden; background:var(--bg);">
+            <label class="form-label">
+              Harga Satuan (Rp) <span style="color:var(--danger);">*</span>
+              <span id="edit_harga_mode_badge" style="display:none; margin-left:6px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; background:#ECFDF5; color:#047857; border:1px solid #A7F3D0;"></span>
+            </label>
+            <div id="edit_harga_input_wrap" style="display:flex; align-items:center; border:2px solid var(--border); border-radius:12px; overflow:hidden; background:var(--bg);">
               <span style="padding:12px 14px; font-size:13px; font-weight:700; color:var(--muted); border-right:2px solid var(--border); background:#F8FAFF; white-space:nowrap;">Rp</span>
               <input type="number" name="harga" id="edit_harga" min="0" required oninput="calculateTotal('edit')"
                 style="border:none; outline:none; width:100%; padding:14px 16px; font-family:inherit; font-size:14px; background:var(--bg);">
             </div>
+            <div id="edit_harga_fifo_display" style="display:none; width:100%; padding:13px 16px; border-radius:12px; border:2px solid #A7F3D0; background:#ECFDF5; color:#047857; font-size:13px; font-weight:700; line-height:1.4;"></div>
           </div>
         </div>
         {{-- Total --}}
@@ -606,6 +615,7 @@
           <input type="text" id="edit_total_display" readonly
             style="border:none; outline:none; width:100%; padding:14px 16px; font-family:inherit; font-size:18px; font-weight:800; color:var(--danger); background:#FFF5F5;" value="Rp 0">
         </div>
+        <div id="edit_fifo_breakdown" style="display:none; margin-top:12px;"></div>
       </div>
 
       <div style="padding:20px 28px; border-top:1px solid var(--border); background:#FAFBFF; display:flex; align-items:center; justify-content:flex-end; gap:12px; flex-shrink:0;">
@@ -646,9 +656,169 @@
 
 <script>
   const IS_FIFO_ENABLED = @json($fifoEnabled ?? false);
+  window._editFifoState = null;
 
   function formatRupiah(angka) {
     return 'Rp ' + new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0 }).format(angka);
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatTanggalPendek(val) {
+    if (!val) return '';
+    const str = String(val).trim();
+    const match = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) {
+      return `${match[3]}/${match[2]}/${match[1]}`;
+    }
+    return str;
+  }
+
+  function groupFifoByPrice(entries) {
+    const map = new Map();
+    (entries || []).forEach((item) => {
+      if (!item) return;
+      const qty = parseInt(item.qty ?? item.jumlah_sisa ?? 0, 10) || 0;
+      if (qty <= 0) return;
+
+      const harga = parseFloat(item.harga_satuan ?? 0) || 0;
+      const subtotal = item.subtotal !== undefined && item.subtotal !== null
+        ? (parseFloat(item.subtotal) || 0)
+        : (qty * harga);
+      const key = harga.toFixed(2);
+
+      if (!map.has(key)) {
+        map.set(key, {
+          harga_satuan: harga,
+          qty: 0,
+          subtotal: 0,
+          tanggal_masuk: item.tanggal_masuk || null,
+        });
+      }
+
+      const group = map.get(key);
+      group.qty += qty;
+      group.subtotal += subtotal;
+      if (!group.tanggal_masuk && item.tanggal_masuk) {
+        group.tanggal_masuk = item.tanggal_masuk;
+      }
+    });
+
+    return Array.from(map.values());
+  }
+
+  function renderFifoBreakdownTableHtml(groups, satuan, options = {}) {
+    if (!Array.isArray(groups) || groups.length === 0) return '';
+
+    const unitText = satuan ? ` ${escapeHtml(satuan)}` : '';
+    const qtyHeader = options.qtyHeader || 'Qty';
+    const totalLabel = options.totalLabel || 'Total Keluar';
+    const title = options.title || `Rincian Harga Keluar (Metode FIFO — ${groups.length} Macam Harga)`;
+
+    let totalQty = 0;
+    let totalSubtotal = 0;
+
+    const rowsHtml = groups.map((g, idx) => {
+      const qty = parseInt(g.qty || 0, 10);
+      const harga = parseFloat(g.harga_satuan || 0);
+      const subtotal = parseFloat(g.subtotal !== undefined ? g.subtotal : (qty * harga));
+      totalQty += qty;
+      totalSubtotal += subtotal;
+
+      const tglLabel = formatTanggalPendek(g.tanggal_masuk);
+      const tglHtml = tglLabel && tglLabel !== '-'
+        ? `<div style="font-size:11px; color:#64748B; font-weight:500;">Masuk: ${escapeHtml(tglLabel)}</div>`
+        : '';
+
+      return `
+        <tr>
+          <td style="padding:8px 10px; border-bottom:1px solid #E2E8F0; color:#0F172A; font-weight:600;">
+            Harga #${idx + 1}
+            ${tglHtml}
+          </td>
+          <td style="padding:8px 10px; border-bottom:1px solid #E2E8F0; text-align:right; white-space:nowrap; color:#334155;">
+            ${qty.toLocaleString('id-ID')}${unitText}
+          </td>
+          <td style="padding:8px 10px; border-bottom:1px solid #E2E8F0; text-align:right; white-space:nowrap; font-family:monospace; color:#334155;">
+            ${formatRupiah(Math.round(harga))}
+          </td>
+          <td style="padding:8px 10px; border-bottom:1px solid #E2E8F0; text-align:right; white-space:nowrap; font-family:monospace; font-weight:700; color:#047857;">
+            ${formatRupiah(Math.round(subtotal))}
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    const noteHtml = options.note
+      ? `<div style="padding:8px 12px; background:#F8FAFC; border-top:1px solid #E2E8F0; font-size:11px; color:#475569; line-height:1.45;">${escapeHtml(options.note)}</div>`
+      : '';
+
+    return `
+      <div style="border:1.5px solid #A7F3D0; border-radius:12px; overflow:hidden; background:#FFFFFF;">
+        <div style="padding:9px 12px; background:#ECFDF5; border-bottom:1px solid #A7F3D0; font-size:12px; font-weight:700; color:#065F46;">
+          ${escapeHtml(title)}
+        </div>
+        <table style="width:100%; border-collapse:collapse; font-size:12px;">
+          <thead>
+            <tr style="background:#F8FAFC;">
+              <th style="padding:7px 10px; text-align:left; font-size:11px; color:#64748B; text-transform:uppercase; border-bottom:1px solid #E2E8F0;">Lapisan</th>
+              <th style="padding:7px 10px; text-align:right; font-size:11px; color:#64748B; text-transform:uppercase; border-bottom:1px solid #E2E8F0;">${escapeHtml(qtyHeader)}</th>
+              <th style="padding:7px 10px; text-align:right; font-size:11px; color:#64748B; text-transform:uppercase; border-bottom:1px solid #E2E8F0;">Harga Satuan</th>
+              <th style="padding:7px 10px; text-align:right; font-size:11px; color:#64748B; text-transform:uppercase; border-bottom:1px solid #E2E8F0;">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+          <tfoot>
+            <tr style="background:#F0FDF4; font-weight:800;">
+              <td style="padding:8px 10px; color:#065F46;">${escapeHtml(totalLabel)}</td>
+              <td style="padding:8px 10px; text-align:right; white-space:nowrap; color:#065F46;">${totalQty.toLocaleString('id-ID')}${unitText}</td>
+              <td style="padding:8px 10px; text-align:right; white-space:nowrap; color:#047857;">${groups.length} Macam Harga</td>
+              <td style="padding:8px 10px; text-align:right; white-space:nowrap; font-family:monospace; color:#B91C1C;">${formatRupiah(Math.round(totalSubtotal))}</td>
+            </tr>
+          </tfoot>
+        </table>
+        ${noteHtml}
+      </div>
+    `;
+  }
+
+  function setFifoHargaState(prefix, options = {}) {
+    const wrapEl = document.getElementById(`${prefix}_harga_input_wrap`);
+    const displayEl = document.getElementById(`${prefix}_harga_fifo_display`);
+    const badgeEl = document.getElementById(`${prefix}_harga_mode_badge`);
+    const groups = Array.isArray(options.groups) ? options.groups : [];
+    const isMulti = Boolean(options.isMulti && groups.length > 1);
+
+    if (wrapEl && displayEl) {
+      if (isMulti) {
+        wrapEl.style.display = 'none';
+        displayEl.style.display = 'block';
+        displayEl.textContent = groups.map(g => formatRupiah(Math.round(g.harga_satuan))).join(' & ');
+      } else {
+        wrapEl.style.display = 'flex';
+        displayEl.style.display = 'none';
+        displayEl.textContent = '';
+      }
+    }
+
+    if (badgeEl) {
+      if (options.badgeText) {
+        badgeEl.style.display = 'inline-block';
+        badgeEl.textContent = options.badgeText;
+      } else {
+        badgeEl.style.display = 'none';
+        badgeEl.textContent = '';
+      }
+    }
   }
 
   function calculateTotal(prefix) {
@@ -668,11 +838,13 @@
         }
       }
 
+      const satuan = selectedOption ? (selectedOption.getAttribute('data-satuan') || '') : '';
+      const stockGroups = groupFifoByPrice(batches);
+
       if (batches.length > 0 && jumlah > 0) {
         let sisa = jumlah;
         let totalFifo = 0;
-        const parts = [];
-        const satuan = selectedOption.getAttribute('data-satuan') || '';
+        const allocEntries = [];
 
         batches.forEach((b) => {
           if (sisa <= 0) return;
@@ -680,39 +852,109 @@
           if (bSisa <= 0) return;
           const ambil = Math.min(sisa, bSisa);
           const bHarga = parseFloat(b.harga_satuan) || 0;
-          totalFifo += ambil * bHarga;
+          const sub = ambil * bHarga;
+          totalFifo += sub;
           sisa -= ambil;
-          parts.push(`<strong>${ambil} ${satuan}</strong> × ${formatRupiah(bHarga)}`);
+          allocEntries.push({
+            qty: ambil,
+            harga_satuan: bHarga,
+            subtotal: sub,
+            tanggal_masuk: b.tanggal_masuk || null,
+          });
         });
 
         if (sisa > 0) {
+          allocEntries.push({
+            qty: sisa,
+            harga_satuan: harga,
+            subtotal: sisa * harga,
+            tanggal_masuk: null,
+          });
           totalFifo += sisa * harga;
-          parts.push(`<strong>${sisa} ${satuan}</strong> × ${formatRupiah(harga)}`);
         }
+
+        const priceGroups = groupFifoByPrice(allocEntries);
 
         document.getElementById('create_total_display').value = formatRupiah(Math.round(totalFifo));
         document.getElementById('create_harga').value = Math.round(totalFifo / jumlah);
 
-        if (breakdownEl) {
-          if (batches.length > 1 || parts.length > 1) {
+        if (priceGroups.length > 1) {
+          setFifoHargaState('create', {
+            isMulti: true,
+            badgeText: `${priceGroups.length} Macam Harga (FIFO)`,
+            groups: priceGroups,
+          });
+          if (breakdownEl) {
             breakdownEl.style.display = 'block';
-            breakdownEl.innerHTML = `🏷️ <strong>Simulasi FIFO Otomatis:</strong> ${parts.join(' + ')}`;
-          } else {
-            breakdownEl.style.display = 'none';
+            breakdownEl.innerHTML = renderFifoBreakdownTableHtml(priceGroups, satuan, {
+              title: `Rincian Harga Keluar (Metode FIFO — ${priceGroups.length} Macam Harga)`,
+              qtyHeader: 'Qty',
+              totalLabel: 'Total Keluar',
+            });
+          }
+        } else {
+          if (priceGroups.length === 1) {
+            document.getElementById('create_harga').value = Math.round(priceGroups[0].harga_satuan);
+          }
+          setFifoHargaState('create', {
+            isMulti: false,
+            badgeText: 'FIFO (1 Harga)',
+            groups: priceGroups,
+          });
+          if (breakdownEl) {
+            const unitText = satuan ? ` ${escapeHtml(satuan)}` : '';
+            const first = priceGroups[0];
+            let extraNote = '';
+            if (stockGroups.length > 1) {
+              const others = stockGroups
+                .slice(1)
+                .map(sg => `${sg.qty.toLocaleString('id-ID')}${unitText} × ${formatRupiah(Math.round(sg.harga_satuan))}`)
+                .join(' • ');
+              extraNote = `<div style="margin-top:4px; color:#047857;">Stok batch berikutnya tersedia dengan harga berbeda: ${others}</div>`;
+            }
+            breakdownEl.style.display = 'block';
+            breakdownEl.innerHTML = `
+              <div style="padding:10px 14px; border-radius:10px; background:#ECFDF5; border:1px solid #A7F3D0; color:#065F46; font-size:12px; line-height:1.5;">
+                Diambil dari <strong>Harga #1</strong>: <strong>${first.qty.toLocaleString('id-ID')}${unitText}</strong> × ${formatRupiah(Math.round(first.harga_satuan))} = <strong>${formatRupiah(Math.round(first.subtotal))}</strong>
+                ${extraNote}
+              </div>
+            `;
           }
         }
         return;
-      } else if (breakdownEl) {
-        if (batches.length > 1) {
-          const satuan = selectedOption ? (selectedOption.getAttribute('data-satuan') || '') : '';
-          const summary = batches.map(b => `${b.jumlah_sisa} ${satuan} @ ${formatRupiah(b.harga_satuan)}`).join(' • ');
+      }
+
+      if (batches.length > 0 && stockGroups.length > 1) {
+        document.getElementById('create_harga').value = Math.round(stockGroups[0].harga_satuan);
+        setFifoHargaState('create', {
+          isMulti: false,
+          badgeText: `FIFO (${stockGroups.length} Tingkat Harga Stok)`,
+          groups: [],
+        });
+        if (breakdownEl) {
           breakdownEl.style.display = 'block';
-          breakdownEl.innerHTML = `📦 <strong>Stok Batch Aktif (FIFO):</strong> ${summary}`;
-        } else {
-          breakdownEl.style.display = 'none';
+          breakdownEl.innerHTML = renderFifoBreakdownTableHtml(stockGroups, satuan, {
+            title: `Stok Batch Aktif (${stockGroups.length} Tingkat Harga FIFO)`,
+            qtyHeader: 'Stok Sisa',
+            totalLabel: 'Total Stok',
+            note: 'Barang ini memiliki beberapa tingkat harga FIFO. Masukkan Jumlah Keluar untuk melihat rincian harga yang terpakai.',
+          });
         }
+        document.getElementById('create_total_display').value = 'Rp 0';
+        return;
+      }
+
+      setFifoHargaState('create', {
+        isMulti: false,
+        badgeText: batches.length > 0 ? 'FIFO (1 Harga)' : '',
+        groups: [],
+      });
+      if (breakdownEl) {
+        breakdownEl.style.display = 'none';
+        breakdownEl.innerHTML = '';
       }
     } else if (!IS_FIFO_ENABLED && prefix === 'create') {
+      setFifoHargaState('create', { isMulti: false, badgeText: '', groups: [] });
       const select = document.getElementById('create_select_barang');
       const selectedOption = select ? select.options[select.selectedIndex] : null;
       const breakdownEl = document.getElementById('create_fifo_breakdown');
@@ -724,9 +966,10 @@
       if (breakdownEl) {
         if (isMultiHarga && stokTersedia > 0 && hargaTotalPool > 0) {
           breakdownEl.style.display = 'block';
-          breakdownEl.innerHTML = `💡 <strong>Harga Rata-Rata Campuran:</strong> Dihitung proporsional dari total nilai persediaan (${formatRupiah(Math.round(hargaTotalPool))} ÷ ${stokTersedia.toLocaleString('id-ID')} ${satuan}).`;
+          breakdownEl.innerHTML = `<div style="padding:10px 14px; border-radius:10px; background:#EEF2FF; border:1px solid #C7D2FE; color:#3730A3; font-size:12px; line-height:1.5;">💡 <strong>Harga Rata-Rata Campuran:</strong> Dihitung proporsional dari total nilai persediaan (${formatRupiah(Math.round(hargaTotalPool))} ÷ ${stokTersedia.toLocaleString('id-ID')} ${escapeHtml(satuan)}).</div>`;
         } else {
           breakdownEl.style.display = 'none';
+          breakdownEl.innerHTML = '';
         }
       }
 
@@ -736,6 +979,46 @@
           : Math.round((hargaTotalPool * jumlah) / stokTersedia);
         document.getElementById('create_total_display').value = formatRupiah(totalProporsional);
         document.getElementById('create_harga').value = Math.round(totalProporsional / jumlah);
+        return;
+      }
+    } else if (prefix === 'edit' && IS_FIFO_ENABLED && window._editFifoState) {
+      const state = window._editFifoState;
+      const breakdownEl = document.getElementById('edit_fifo_breakdown');
+      if (jumlah === state.origQty && state.groups.length > 0) {
+        setFifoHargaState('edit', {
+          isMulti: state.groups.length > 1,
+          badgeText: state.groups.length > 1
+            ? `${state.groups.length} Macam Harga (FIFO)`
+            : 'FIFO (1 Harga)',
+          groups: state.groups,
+        });
+        document.getElementById('edit_total_display').value = formatRupiah(Math.round(state.origTotal));
+        if (breakdownEl) {
+          if (state.groups.length > 1) {
+            breakdownEl.style.display = 'block';
+            breakdownEl.innerHTML = renderFifoBreakdownTableHtml(state.groups, state.satuan, {
+              title: `Rincian Harga Keluar Saat Ini (FIFO — ${state.groups.length} Macam Harga)`,
+              qtyHeader: 'Qty Keluar',
+              totalLabel: 'Total Saat Ini',
+              note: 'Mode FIFO aktif: jika jumlah keluar diubah, alokasi harga FIFO akan dihitung ulang otomatis saat disimpan.',
+            });
+          } else {
+            breakdownEl.style.display = 'block';
+            breakdownEl.innerHTML = `<div style="padding:10px 14px; border-radius:10px; background:#ECFDF5; border:1px solid #A7F3D0; color:#065F46; font-size:12px;">Mode FIFO aktif: perubahan jumlah keluar akan menghitung ulang alokasi batch FIFO otomatis saat disimpan.</div>`;
+          }
+        }
+        return;
+      } else {
+        setFifoHargaState('edit', {
+          isMulti: false,
+          badgeText: 'Hitung Ulang FIFO',
+          groups: [],
+        });
+        document.getElementById('edit_total_display').value = `${formatRupiah(Math.round(jumlah * harga))} (estimasi)`;
+        if (breakdownEl) {
+          breakdownEl.style.display = 'block';
+          breakdownEl.innerHTML = `<div style="padding:10px 14px; border-radius:10px; background:#FFFBEB; border:1px solid #FDE68A; color:#92400E; font-size:12px; line-height:1.5;">Jumlah keluar berubah dari ${state.origQty.toLocaleString('id-ID')} menjadi ${jumlah.toLocaleString('id-ID')}. Sistem akan menghitung ulang alokasi & total harga sesuai urutan batch FIFO saat disimpan.</div>`;
+        }
         return;
       }
     }
@@ -821,6 +1104,7 @@
     
     document.getElementById('create_tanggal_input').value = new Date().toISOString().split('T')[0];
     document.getElementById('create_total_display').value = 'Rp 0';
+    setFifoHargaState('create', { isMulti: false, badgeText: '', groups: [] });
     const breakdownEl = document.getElementById('create_fifo_breakdown');
     if (breakdownEl) {
       breakdownEl.style.display = 'none';
@@ -852,24 +1136,58 @@
         satuan: row.dataset.satuan,
     };
 
+    let fifoGroups = [];
+    try {
+      fifoGroups = JSON.parse(row.dataset.fifoGroups || '[]');
+      if (!Array.isArray(fifoGroups)) fifoGroups = [];
+    } catch (e) {
+      fifoGroups = [];
+    }
+
+    const isMultiFifo = IS_FIFO_ENABLED && fifoGroups.length > 1;
+    const hargaCardValue = isMultiFifo
+      ? `${fifoGroups.length} Macam Harga (FIFO)<div style="font-size:11px; font-weight:500; color:#047857; margin-top:4px;">Lihat rincian di bawah</div>`
+      : formatRupiah(Math.round(d.harga));
+
+    let fifoSectionHtml = '';
+    if (isMultiFifo) {
+      fifoSectionHtml = `
+        <div style="margin-top:16px;">
+          ${renderFifoBreakdownTableHtml(fifoGroups, d.satuan || '', {
+            title: `Rincian Harga Keluar (Metode FIFO — ${fifoGroups.length} Macam Harga)`,
+            qtyHeader: 'Qty Keluar',
+            totalLabel: 'TOTAL',
+          })}
+        </div>
+      `;
+    } else if (IS_FIFO_ENABLED && fifoGroups.length === 1) {
+      const fg = fifoGroups[0];
+      const unitText = d.satuan ? ` ${escapeHtml(d.satuan)}` : '';
+      fifoSectionHtml = `
+        <div style="margin-top:14px; padding:10px 14px; border-radius:10px; background:#ECFDF5; border:1px solid #A7F3D0; color:#065F46; font-size:12px;">
+          Metode FIFO (1 Harga): <strong>${parseInt(fg.qty || 0, 10).toLocaleString('id-ID')}${unitText}</strong> × ${formatRupiah(Math.round(fg.harga_satuan || 0))}
+        </div>
+      `;
+    }
+
     document.getElementById('detailSubtitle').textContent = `Detail Transaksi`; 
     document.getElementById('detailContent').innerHTML = `
       <div style="display:flex; gap:16px; align-items:center; margin-bottom:20px;">
-        <div style="padding:8px 14px; background:#EEF2FF; border-radius:8px; font-weight:800; color:var(--blue); font-size:13px;">${d.kode_kategori}</div>
-        <div style="font-weight:600; color:var(--text);">${d.kategori}</div>
+        <div style="padding:8px 14px; background:#EEF2FF; border-radius:8px; font-weight:800; color:var(--blue); font-size:13px;">${escapeHtml(d.kode_kategori)}</div>
+        <div style="font-weight:600; color:var(--text);">${escapeHtml(d.kategori)}</div>
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
         <div style="background:var(--bg); border-radius:10px; padding:16px;">
           <div style="font-size:11px; color:var(--muted); font-weight:600; margin-bottom:6px; text-transform:uppercase; letter-spacing:.5px;">Kode Barang</div>
-          <div style="font-size:16px; font-weight:800; color:var(--text); font-family:monospace;">${d.kode_barang}</div>
+          <div style="font-size:16px; font-weight:800; color:var(--text); font-family:monospace;">${escapeHtml(d.kode_barang)}</div>
         </div>
         <div style="background:var(--bg); border-radius:10px; padding:16px;">
           <div style="font-size:11px; color:var(--muted); font-weight:600; margin-bottom:6px; text-transform:uppercase; letter-spacing:.5px;">Nama Barang</div>
-          <div style="font-size:15px; font-weight:700; color:var(--text);">${d.nama_barang}</div>
+          <div style="font-size:15px; font-weight:700; color:var(--text);">${escapeHtml(d.nama_barang)}</div>
         </div>
         <div style="background:var(--bg); border-radius:10px; padding:16px;">
           <div style="font-size:11px; color:var(--muted); font-weight:600; margin-bottom:6px; text-transform:uppercase; letter-spacing:.5px;">Tanggal Input</div>
-          <div style="font-size:15px; font-weight:700; color:var(--text);">${d.tanggal}</div>
+          <div style="font-size:15px; font-weight:700; color:var(--text);">${escapeHtml(d.tanggal)}</div>
         </div>
         <div style="background:var(--bg); border-radius:10px; padding:16px;">
           <div style="font-size:11px; color:var(--muted); font-weight:600; margin-bottom:6px; text-transform:uppercase; letter-spacing:.5px;">Jumlah Keluar</div>
@@ -877,18 +1195,19 @@
         </div>
         <div style="background:var(--bg); border-radius:10px; padding:16px;">
           <div style="font-size:11px; color:var(--muted); font-weight:600; margin-bottom:6px; text-transform:uppercase; letter-spacing:.5px;">Satuan</div>
-          <div style="font-size:15px; font-weight:700; color:var(--text);">${d.satuan}</div>
+          <div style="font-size:15px; font-weight:700; color:var(--text);">${escapeHtml(d.satuan)}</div>
         </div>
         <div style="background:var(--bg); border-radius:10px; padding:16px;">
           <div style="font-size:11px; color:var(--muted); font-weight:600; margin-bottom:6px; text-transform:uppercase; letter-spacing:.5px;">Harga Satuan</div>
-          <div style="font-size:15px; font-weight:700; color:var(--text);">${formatRupiah(d.harga)}</div>
+          <div style="font-size:15px; font-weight:700; color:var(--text);">${hargaCardValue}</div>
         </div>
         <div style="background:linear-gradient(135deg,#FEF2F2,#FEE2E2); border-radius:10px; padding:16px; border:1.5px solid #FECACA;">
           <div style="font-size:11px; color:var(--danger); font-weight:700; margin-bottom:6px; text-transform:uppercase; letter-spacing:.5px;">Total</div>
-          <div style="font-size:22px; font-weight:800; color:var(--danger);">${formatRupiah(d.total)}</div>
+          <div style="font-size:22px; font-weight:800; color:var(--danger);">${formatRupiah(Math.round(d.total))}</div>
         </div>
        
       </div>
+      ${fifoSectionHtml}
     `;
     openModal('detailModal');
   }
@@ -904,10 +1223,19 @@
         kategori: row.dataset.kategori,
         kode_barang: row.dataset.kode_barang,
         nama_barang: row.dataset.nama_barang,
-        jumlah_keluar: row.dataset.jumlah_keluar,
+        jumlah_keluar: parseInt(row.dataset.jumlah_keluar, 10) || 0,
         harga: Math.round(parseFloat(row.dataset.harga) || 0),
+        total: parseFloat(row.dataset.total) || 0,
         satuan: row.dataset.satuan,
     };
+
+    let fifoGroups = [];
+    try {
+      fifoGroups = JSON.parse(row.dataset.fifoGroups || '[]');
+      if (!Array.isArray(fifoGroups)) fifoGroups = [];
+    } catch (e) {
+      fifoGroups = [];
+    }
 
     document.getElementById('edit_id').value = d.id;
     document.getElementById('edit_tanggal_input').value = d.tanggal_input;
@@ -917,10 +1245,28 @@
     document.getElementById('edit_nama_barang').value = d.nama_barang;
     document.getElementById('edit_jumlah_keluar').value = d.jumlah_keluar;
     document.getElementById('edit_harga').value = d.harga;
+    document.getElementById('edit_harga').readOnly = IS_FIFO_ENABLED;
     document.getElementById('edit_satuan').value = d.satuan;
     
     document.getElementById('editSubtitle').textContent = `Kode Barang: ${d.kode_barang}`;
     document.getElementById('editForm').action = `{{ route('adminpersediaan.transaksi-keluar.update', ':id') }}`.replace(':id', d.id);
+
+    if (IS_FIFO_ENABLED) {
+      window._editFifoState = {
+        origQty: d.jumlah_keluar,
+        origTotal: d.total,
+        satuan: d.satuan || '',
+        groups: fifoGroups,
+      };
+    } else {
+      window._editFifoState = null;
+      setFifoHargaState('edit', { isMulti: false, badgeText: '', groups: [] });
+      const editBreakdown = document.getElementById('edit_fifo_breakdown');
+      if (editBreakdown) {
+        editBreakdown.style.display = 'none';
+        editBreakdown.innerHTML = '';
+      }
+    }
 
     calculateTotal('edit');
     openModal('editModal');

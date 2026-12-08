@@ -101,6 +101,82 @@ class TransaksiKeluarPersediaan extends Model
     }
 
     /**
+     * Kelompokkan rincian batch_alokasi berdasarkan harga satuan dalam urutan FIFO.
+     * Hanya mengembalikan data jika total dan kuantitas konsisten dengan metode FIFO.
+     *
+     * @return array<int, array{harga_satuan: float, qty: int, subtotal: float, tanggal_masuk: ?string}>
+     */
+    public function getFifoPriceGroups(): array
+    {
+        $alokasi = $this->batch_alokasi;
+        if (!is_array($alokasi) || empty($alokasi)) {
+            return [];
+        }
+
+        $groups = [];
+        $sumQty = 0;
+        $sumSubtotal = 0.0;
+
+        foreach ($alokasi as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+
+            $qty = (int) ($entry['qty'] ?? 0);
+            if ($qty <= 0) {
+                continue;
+            }
+
+            $harga = (float) ($entry['harga_satuan'] ?? 0);
+            $subtotal = isset($entry['subtotal'])
+                ? (float) $entry['subtotal']
+                : ($qty * $harga);
+
+            $sumQty += $qty;
+            $sumSubtotal += $subtotal;
+
+            $key = number_format($harga, 2, '.', '');
+            if (!isset($groups[$key])) {
+                $groups[$key] = [
+                    'harga_satuan'  => $harga,
+                    'qty'           => 0,
+                    'subtotal'      => 0.0,
+                    'tanggal_masuk' => $entry['tanggal_masuk'] ?? null,
+                ];
+            }
+
+            $groups[$key]['qty'] += $qty;
+            $groups[$key]['subtotal'] += $subtotal;
+            if (empty($groups[$key]['tanggal_masuk']) && !empty($entry['tanggal_masuk'])) {
+                $groups[$key]['tanggal_masuk'] = $entry['tanggal_masuk'];
+            }
+        }
+
+        if (empty($groups)) {
+            return [];
+        }
+
+        $jumlahKeluar = (int) ($this->jumlah_keluar ?? 0);
+        if ($jumlahKeluar > 0 && $sumQty !== $jumlahKeluar) {
+            return [];
+        }
+
+        if (abs($sumSubtotal - (float) ($this->total ?? 0)) > 1.0) {
+            return [];
+        }
+
+        return array_values($groups);
+    }
+
+    /**
+     * Menandakan apakah transaksi keluar ini mengambil stok dari >= 2 tingkat harga FIFO.
+     */
+    public function hasMultipleFifoPrices(): bool
+    {
+        return count($this->getFifoPriceGroups()) > 1;
+    }
+
+    /**
      * Relasi ke tabel master persediaan
      */
     public function persediaan()

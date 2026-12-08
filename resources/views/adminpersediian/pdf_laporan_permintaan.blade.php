@@ -60,7 +60,7 @@
 
     <div class="header">
         <h2>BALAI PENJAMINAN MUTU PENDIDIKAN (BPMP) PROVINSI GORONTALO</h2>
-        <p>Sistem Informasi Manajemen Aset Terpadu (SIMASET)</p>
+        <p>Sistem Informasi Pendataan BMN Terpadu (SIPANDU)</p>
     </div>
 
     <div class="info">

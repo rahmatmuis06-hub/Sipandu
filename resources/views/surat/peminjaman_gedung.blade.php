@@ -289,7 +289,7 @@
     </table>
 
     <div class="footer">
-        Dokumen ini diterbitkan secara otomatis oleh Sistem Informasi Manajemen Aset Terpadu (SIMASET) BPMP Gorontalo<br>
+        Dokumen ini diterbitkan secara otomatis oleh Sistem Informasi Pendataan BMN Terpadu (SIPANDU) BPMP Gorontalo<br>
         Dicetak pada: {{ now()->translatedFormat('d F Y, H:i') }} WITA
     </div>
 

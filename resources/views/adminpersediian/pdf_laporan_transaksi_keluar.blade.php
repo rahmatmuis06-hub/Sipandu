@@ -67,7 +67,7 @@
     <!-- KOP SURAT -->
     <div class="header">
         <h2>BALAI PENJAMINAN MUTU PENDIDIKAN (BPMP) PROVINSI GORONTALO</h2>
-        <p>Sistem Informasi Manajemen Aset Terpadu (SIPANDU)</p>
+        <p>Sistem Informasi Pendataan BMN Terpadu (SIPANDU)</p>
     </div>
 
     <!-- INFO LAPORAN -->
@@ -120,6 +120,7 @@
                 <th style="width: 12%;">Total</th>
             </tr>
         </thead>
+        @php $fifoEnabled = $fifoEnabled ?? \App\Services\PersediaanBatchService::isFifoEnabled(); @endphp
         <tbody>
             @forelse($transaksi as $item)
             <tr>
@@ -130,8 +131,8 @@
                 <td class="text-left">{{ $item->kategori ?? '-' }}</td>
                 <td class="text-left">{{ $item->nama_barang ?? '-' }}</td>
                 <td class="text-center"><b>{{ number_format($item->jumlah_keluar ?? 0, 0, ',', '.') }}</b> {{ $item->satuan ?? ($item->persediaan->satuan ?? 'Unit') }}</td>
-                <td class="text-right">Rp {{ number_format($item->harga ?? 0, 0, ',', '.') }}</td>
-                <td class="text-right">Rp {{ number_format($item->total ?? 0, 0, ',', '.') }}</td>
+                <td class="text-right">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'harga', 'mode' => 'pdf', 'satuan' => $item->satuan ?? ($item->persediaan->satuan ?? 'Unit')])</td>
+                <td class="text-right">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'total', 'mode' => 'pdf'])</td>
             </tr>
             @empty
             <tr>

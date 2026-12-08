@@ -283,6 +283,7 @@ class KepalaBPMPController extends Controller
             'periode' => $startDate->format('d/m/Y') . ' s/d ' . $endDate->format('d/m/Y'),
             'generated_at' => now(),
             'generated_by' => auth()->user()->name,
+            'fifoEnabled' => \App\Services\PersediaanBatchService::isFifoEnabled(),
             'persediaan' => Persediaan::orderBy('kategori')->get(),
             'transaksi_masuk' => TransaksiMasukPersediaan::whereBetween('tanggal_input', [$startDate, $endDate])
                 ->orderBy('tanggal_input', 'desc')->get(),

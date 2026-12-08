@@ -515,6 +515,7 @@
                     <td class="font-mono" style="font-size:11px;">{{ $item->nomor_sk ?? '-' }}</td>
                   </tr>
                 @else
+                  @php $fifoEnabled = $fifoEnabled ?? \App\Services\PersediaanBatchService::isFifoEnabled(); @endphp
                   <tr>
                     <td>{{ ($detailTransaksi instanceof \Illuminate\Pagination\LengthAwarePaginator) ? ($detailTransaksi->currentPage() - 1) * $detailTransaksi->perPage() + $loop->iteration : $loop->iteration }}</td>
                     <td><strong>{{ $item->tanggal_input ? \Carbon\Carbon::parse($item->tanggal_input)->format('d/m/Y') : '-' }}</strong></td>
@@ -525,8 +526,8 @@
                       <strong style="color:var(--danger);">{{ number_format($item->jumlah_keluar ?? 0, 0, ',', '.') }}</strong>
                       <span style="font-size:11px; color:var(--muted);">{{ $item->satuan ?? 'Unit' }}</span>
                     </td>
-                    <td class="font-mono">Rp {{ number_format($item->harga ?? 0, 0, ',', '.') }}</td>
-                    <td class="font-mono" style="font-weight:700; color:#D97706;">Rp {{ number_format($item->total ?? 0, 0, ',', '.') }}</td>
+                    <td class="font-mono">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'harga', 'mode' => 'web'])</td>
+                    <td class="font-mono" style="font-weight:700; color:#D97706;">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'total', 'mode' => 'web'])</td>
                     <td style="font-size:12px; color:var(--text-muted); max-width:200px; overflow:hidden; text-overflow:ellipsis;">
                       {{ $item->keterangan ?? '-' }}
                     </td>

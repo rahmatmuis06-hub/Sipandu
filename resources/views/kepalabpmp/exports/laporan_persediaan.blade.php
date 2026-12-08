@@ -133,15 +133,27 @@
                     <th>Keterangan Keperluan</th>
                 </tr>
             </thead>
+            @php $fifoEnabled = $fifoEnabled ?? \App\Services\PersediaanBatchService::isFifoEnabled(); @endphp
             <tbody>
             @forelse($transaksi_keluar as $i => $item)
+                @php
+                    $fifoGroups = $fifoEnabled ? $item->getFifoPriceGroups() : [];
+                @endphp
                 <tr>
                     <td class="text-center">{{ $i+1 }}</td>
                     <td class="text-center">{{ $item->tanggal_input ? \Carbon\Carbon::parse($item->tanggal_input)->format('d/m/Y') : '-' }}</td>
                     <td>{{ $item->kode_unik_barang }}</td>
                     <td>{{ $item->nama_barang }}</td>
                     <td class="text-center">{{ $item->jumlah_keluar }}</td>
-                    <td class="text-right">Rp {{ number_format($item->total ?? 0,0,',','.') }}</td>
+                    <td class="text-right">
+                        <div style="font-weight: bold;">Rp {{ number_format($item->total ?? 0,0,',','.') }}</div>
+                        @if(count($fifoGroups) > 1)
+                            <div style="font-size: 7.5pt; color: #047857; margin-top: 2px;">FIFO ({{ count($fifoGroups) }} Harga):</div>
+                            @foreach($fifoGroups as $g)
+                                <div style="font-size: 7.5pt; color: #475569; white-space: nowrap;">{{ number_format($g['qty'], 0, ',', '.') }}{{ !empty($item->satuan) ? ' ' . $item->satuan : '' }} x Rp {{ number_format($g['harga_satuan'], 0, ',', '.') }} (Rp {{ number_format($g['subtotal'], 0, ',', '.') }})</div>
+                            @endforeach
+                        @endif
+                    </td>
                     <td>{{ $item->keterangan ?? '-' }}</td>
                 </tr>
             @empty

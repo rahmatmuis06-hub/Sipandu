@@ -660,7 +660,7 @@
 
         {{-- FOOTER RESMI --}}
         <div class="footer">
-            Dokumen Resmi &mdash; Dicetak melalui Sistem Informasi Terpadu (SIPANDU) BPMP Provinsi Gorontalo &mdash; {{ $generated_at->format('d/m/Y H:i') }}
+            Dokumen Resmi &mdash; Dicetak melalui Sistem Informasi Pendataan BMN Terpadu (SIPANDU) BPMP Provinsi Gorontalo &mdash; {{ $generated_at->format('d/m/Y H:i') }}
         </div>
     </div>
 

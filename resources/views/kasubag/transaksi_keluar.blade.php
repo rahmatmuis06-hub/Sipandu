@@ -392,6 +392,7 @@
                   </td>
                 </tr>
               @else
+                @php $fifoEnabled = $fifoEnabled ?? \App\Services\PersediaanBatchService::isFifoEnabled(); @endphp
                 <tr>
                   <td>{{ ($listData instanceof \Illuminate\Pagination\LengthAwarePaginator) ? ($listData->currentPage() - 1) * $listData->perPage() + $loop->iteration : $loop->iteration }}</td>
                   <td><strong>{{ $item->tanggal_input ? \Carbon\Carbon::parse($item->tanggal_input)->format('d/m/Y') : '-' }}</strong></td>
@@ -402,10 +403,10 @@
                     <strong style="color:var(--danger);">{{ number_format($item->jumlah_keluar ?? 0, 0, ',', '.') }}</strong>
                     <span style="font-size:11px;color:var(--muted);">{{ $item->satuan ?? 'Unit' }}</span>
                   </td>
-                  <td class="font-mono">Rp {{ number_format($item->harga ?? 0, 0, ',', '.') }}</td>
-                  <td class="font-mono" style="font-weight:700; color:#D97706;">Rp {{ number_format($item->total ?? 0, 0, ',', '.') }}</td>
+                  <td class="font-mono">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'harga', 'mode' => 'web'])</td>
+                  <td class="font-mono" style="font-weight:700; color:#D97706;">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'total', 'mode' => 'web'])</td>
                   <td>
-                    <button type="button" class="btn-detail" onclick="openDetailModalPersediaan({{ json_encode($item) }})">
+                    <button type="button" class="btn-detail" onclick="openDetailModalPersediaan({{ json_encode($item) }}, {{ json_encode($fifoEnabled ? $item->getFifoPriceGroups() : []) }})">
                       <i class="fas fa-eye"></i> Detail
                     </button>
                   </td>
@@ -449,18 +450,62 @@
 </div>
 
 <script>
-function openDetailModalPersediaan(item) {
+const KASUBAG_FIFO_ENABLED = @json($fifoEnabled ?? \App\Services\PersediaanBatchService::isFifoEnabled());
+
+function openDetailModalPersediaan(item, fifoGroups = []) {
   document.getElementById('modalTitle').innerText = 'Detail Transaksi Keluar (Persediaan)';
+  const groups = Array.isArray(fifoGroups) ? fifoGroups : [];
+  const isMultiFifo = KASUBAG_FIFO_ENABLED && groups.length > 1;
+  const hargaDisplay = isMultiFifo
+    ? `<span style="display:inline-block; background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; font-size:11px; font-weight:600; padding:2px 8px; border-radius:4px;">${groups.length} Macam Harga (FIFO)</span>`
+    : `Rp ${Number(item.harga || 0).toLocaleString('id-ID')}`;
+
   let html = `
     <div class="detail-row"><div class="detail-label">Tanggal Keluar</div><div class="detail-value">${item.tanggal_input || '-'}</div></div>
     <div class="detail-row"><div class="detail-label">Kode Barang</div><div class="detail-value font-mono"><b>${item.kode_barang || '-'}</b></div></div>
     <div class="detail-row"><div class="detail-label">Nama Barang</div><div class="detail-value"><b>${item.nama_barang || '-'}</b></div></div>
     <div class="detail-row"><div class="detail-label">Kategori</div><div class="detail-value">${item.kategori || '-'} (${item.kode_kategori || '-'})</div></div>
     <div class="detail-row"><div class="detail-label">Jumlah Keluar</div><div class="detail-value"><b>${item.jumlah_keluar || 0} ${item.satuan || 'Unit'}</b></div></div>
-    <div class="detail-row"><div class="detail-label">Harga Satuan</div><div class="detail-value font-mono">Rp ${Number(item.harga || 0).toLocaleString('id-ID')}</div></div>
+    <div class="detail-row"><div class="detail-label">Harga Satuan</div><div class="detail-value font-mono">${hargaDisplay}</div></div>
     <div class="detail-row"><div class="detail-label">Total Nilai</div><div class="detail-value font-mono" style="color:#D97706; font-weight:700;">Rp ${Number(item.total || 0).toLocaleString('id-ID')}</div></div>
     <div class="detail-row"><div class="detail-label">Keterangan</div><div class="detail-value">${item.keterangan || '-'}</div></div>
   `;
+
+  if (isMultiFifo) {
+    const unit = item.satuan ? ` ${item.satuan}` : '';
+    const rows = groups.map((g, idx) => `
+      <tr>
+        <td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">Harga #${idx + 1}</td>
+        <td style="padding:6px 8px; border-bottom:1px solid #e2e8f0; text-align:right;">${Number(g.qty || 0).toLocaleString('id-ID')}${unit}</td>
+        <td style="padding:6px 8px; border-bottom:1px solid #e2e8f0; text-align:right;">Rp ${Math.round(Number(g.harga_satuan || 0)).toLocaleString('id-ID')}</td>
+        <td style="padding:6px 8px; border-bottom:1px solid #e2e8f0; text-align:right; font-weight:700;">Rp ${Math.round(Number(g.subtotal || 0)).toLocaleString('id-ID')}</td>
+      </tr>
+    `).join('');
+
+    html += `
+      <div style="margin-top:14px; border:1px solid #a7f3d0; border-radius:8px; overflow:hidden;">
+        <div style="padding:8px 10px; background:#ecfdf5; color:#065f46; font-weight:700; font-size:12px;">Rincian Harga Metode FIFO (${groups.length} Macam Harga)</div>
+        <table style="width:100%; border-collapse:collapse; font-size:12px;">
+          <thead>
+            <tr style="background:#f8fafc;">
+              <th style="padding:6px 8px; text-align:left; border-bottom:1px solid #e2e8f0;">Lapisan</th>
+              <th style="padding:6px 8px; text-align:right; border-bottom:1px solid #e2e8f0;">Qty</th>
+              <th style="padding:6px 8px; text-align:right; border-bottom:1px solid #e2e8f0;">Harga Satuan</th>
+              <th style="padding:6px 8px; text-align:right; border-bottom:1px solid #e2e8f0;">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+          <tfoot>
+            <tr style="background:#f0fdf4; font-weight:700;">
+              <td colspan="3" style="padding:6px 8px; text-align:right; color:#065f46;">TOTAL:</td>
+              <td style="padding:6px 8px; text-align:right; color:#d97706;">Rp ${Math.round(Number(item.total || 0)).toLocaleString('id-ID')}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    `;
+  }
+
   document.getElementById('modalBody').innerHTML = html;
   document.getElementById('detailModal').classList.add('active');
 }

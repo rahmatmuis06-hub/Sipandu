@@ -24,7 +24,7 @@
     <div class="header">
         <h2>BALAI PENJAMINAN MUTU PENDIDIKAN (BPMP)</h2>
         <h2>PROVINSI GORONTALO</h2>
-        <p>Sistem Informasi Inventaris Barang Terpadu (SIPANDU)</p>
+        <p>Sistem Informasi Pendataan BMN Terpadu (SIPANDU)</p>
     </div>
     
     <div class="info-periode">

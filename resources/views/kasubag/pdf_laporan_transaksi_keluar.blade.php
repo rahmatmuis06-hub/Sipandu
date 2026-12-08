@@ -103,7 +103,7 @@
     <div class="header">
         <h2>BALAI PENJAMINAN MUTU PENDIDIKAN (BPMP) PROVINSI GORONTALO</h2>
         <h3>LAPORAN MONITORING TRANSAKSI KELUAR ({{ strtoupper($sumber === 'aset_tetap' ? 'ASET TETAP / BMN' : 'PERSEDIAAN') }})</h3>
-        <p>Sistem Informasi Manajemen Terpadu (SIPANDU) - Format: {{ $mode === 'keseluruhan' ? 'Rekapitulasi Keseluruhan' : 'Rincian Per Detail Barang' }}</p>
+        <p>Sistem Informasi Pendataan BMN Terpadu (SIPANDU) - Format: {{ $mode === 'keseluruhan' ? 'Rekapitulasi Keseluruhan' : 'Rincian Per Detail Barang' }}</p>
     </div>
 
     <!-- META INFO -->
@@ -258,6 +258,7 @@
                             <td class="text-right font-bold">Rp {{ number_format($item->nilai_perolehan ?? 0, 0, ',', '.') }}</td>
                         </tr>
                     @else
+                        @php $fifoEnabled = $fifoEnabled ?? \App\Services\PersediaanBatchService::isFifoEnabled(); @endphp
                         <tr>
                             <td class="text-center">{{ $loop->iteration }}</td>
                             <td class="text-center">{{ $item->tanggal_input ? \Carbon\Carbon::parse($item->tanggal_input)->format('d/m/Y') : '-' }}</td>
@@ -265,8 +266,8 @@
                             <td class="text-left font-bold">{{ $item->nama_barang ?? '-' }}</td>
                             <td class="text-left">{{ $item->kategori ?? '-' }}</td>
                             <td class="text-center font-bold">{{ number_format($item->jumlah_keluar ?? 0, 0, ',', '.') }} {{ $item->satuan ?? 'Unit' }}</td>
-                            <td class="text-right">Rp {{ number_format($item->harga ?? 0, 0, ',', '.') }}</td>
-                            <td class="text-right font-bold">Rp {{ number_format($item->total ?? 0, 0, ',', '.') }}</td>
+                            <td class="text-right">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'harga', 'mode' => 'pdf', 'satuan' => $item->satuan ?? 'Unit'])</td>
+                            <td class="text-right font-bold">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'total', 'mode' => 'pdf'])</td>
                             <td class="text-left">{{ $item->keterangan ?? '-' }}</td>
                         </tr>
                     @endif

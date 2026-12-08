@@ -359,6 +359,7 @@
               <th width="10%">Total</th>
             </tr>
           </thead>
+          @php $fifoEnabled = $fifoEnabled ?? \App\Services\PersediaanBatchService::isFifoEnabled(); @endphp
           <tbody>
             @forelse($transaksi as $index => $item)
             <tr>
@@ -371,8 +372,8 @@
               <td class="text-danger">
                   <strong>{{ number_format($item->jumlah_keluar ?? 0, 0, ',', '.') }} {{ $item->satuan }}</strong>
               </td>
-              <td class="font-mono">Rp {{ number_format($item->harga ?? 0, 0, ',', '.') }}</td>
-              <td class="font-mono text-danger"><strong>Rp {{ number_format($item->total ?? 0, 0, ',', '.') }}</strong></td>
+              <td class="font-mono">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'harga', 'mode' => 'web'])</td>
+              <td class="font-mono text-danger">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'total', 'mode' => 'web'])</td>
             </tr>
             @empty
             <tr>

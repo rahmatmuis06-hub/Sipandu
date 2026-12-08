@@ -77,7 +77,7 @@
     <!-- KOP SURAT -->
     <div class="header">
         <h2>BALAI PENJAMINAN MUTU PENDIDIKAN (BPMP) PROVINSI GORONTALO</h2>
-        <p>Sistem Informasi Manajemen Aset Terpadu (SIPANDU)</p>
+        <p>Sistem Informasi Pendataan BMN Terpadu (SIPANDU)</p>
     </div>
 
     <!-- INFO LAPORAN -->

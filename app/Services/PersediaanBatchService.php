@@ -580,10 +580,15 @@ class PersediaanBatchService
             $sisaKebutuhan -= $ambil;
 
             $alokasi[] = [
-                'batch_id'     => $batch->id,
-                'qty'          => $ambil,
-                'harga_satuan' => $hargaBatch,
-                'subtotal'     => $subtotalBatch,
+                'batch_id'      => $batch->id,
+                'qty'           => $ambil,
+                'harga_satuan'  => $hargaBatch,
+                'subtotal'      => $subtotalBatch,
+                'tanggal_masuk' => $batch->tanggal_masuk
+                    ? ($batch->tanggal_masuk instanceof \DateTimeInterface
+                        ? $batch->tanggal_masuk->format('Y-m-d')
+                        : substr((string) $batch->tanggal_masuk, 0, 10))
+                    : null,
             ];
         }
 
@@ -593,10 +598,11 @@ class PersediaanBatchService
             $subtotalFallback = $sisaKebutuhan * $hargaFallback;
             $totalNilaiKeluar += $subtotalFallback;
             $alokasi[] = [
-                'batch_id'     => null,
-                'qty'          => $sisaKebutuhan,
-                'harga_satuan' => $hargaFallback,
-                'subtotal'     => $subtotalFallback,
+                'batch_id'      => null,
+                'qty'           => $sisaKebutuhan,
+                'harga_satuan'  => $hargaFallback,
+                'subtotal'      => $subtotalFallback,
+                'tanggal_masuk' => null,
             ];
         }
 

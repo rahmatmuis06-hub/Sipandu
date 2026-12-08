@@ -22,6 +22,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use App\Services\PersediaanBatchService;
 
 class KasubagController extends Controller
 {
@@ -883,6 +884,8 @@ class KasubagController extends Controller
             $kategoriList = TransaksiKeluarPersediaan::select('kategori')->whereNotNull('kategori')->where('kategori', '!=', '')->distinct()->pluck('kategori');
         }
 
+        $fifoEnabled = PersediaanBatchService::isFifoEnabled();
+
         return view('kasubag.transaksi_keluar', compact(
             'sumber',
             'listData',
@@ -897,7 +900,8 @@ class KasubagController extends Controller
             'totalSemuaNilai',
             'currentTotalTrx',
             'currentTotalNilai',
-            'currentTotalItem'
+            'currentTotalItem',
+            'fifoEnabled'
         ));
     }
 
@@ -1025,6 +1029,8 @@ class KasubagController extends Controller
             ];
         }
 
+        $fifoEnabled = PersediaanBatchService::isFifoEnabled();
+
         return view('kasubag.laporan_transaksi_keluar', compact(
             'mode',
             'sumber',
@@ -1038,7 +1044,8 @@ class KasubagController extends Controller
             'totalNilai',
             'rekapKategori',
             'detailTransaksi',
-            'chartTrend'
+            'chartTrend',
+            'fifoEnabled'
         ));
     }
 
@@ -1125,6 +1132,7 @@ class KasubagController extends Controller
         }
 
         $kasubagUser = Auth::user();
+        $fifoEnabled = PersediaanBatchService::isFifoEnabled();
 
         $pdf = Pdf::loadView('kasubag.pdf_laporan_transaksi_keluar', compact(
             'mode',
@@ -1138,7 +1146,8 @@ class KasubagController extends Controller
             'totalNilai',
             'rekapKategori',
             'detailTransaksi',
-            'kasubagUser'
+            'kasubagUser',
+            'fifoEnabled'
         ))->setPaper('a4', 'landscape');
 
         $fileName = 'Laporan_Transaksi_Keluar_' . ucfirst($sumber) . '_' . ucfirst($mode) . '_' . date('Ymd_His') . '.pdf';
