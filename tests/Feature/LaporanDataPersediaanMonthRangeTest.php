@@ -333,6 +333,7 @@ class LaporanDataPersediaanMonthRangeTest extends TestCase
 
         $reportPage = $this->actingAs($admin)->get(route('adminpersediaan.laporan-data-persediaan'));
         $reportPage->assertOk();
+        $reportPage->assertDontSee('Harga Satuan');
         $reportPage->assertSee(route('adminpersediaan.laporan-data-persediaan.pdf'), false);
         $reportPage->assertSee(route('adminpersediaan.laporan-data-persediaan.excel'), false);
 
@@ -370,23 +371,23 @@ class LaporanDataPersediaanMonthRangeTest extends TestCase
         $febSheetRows = $febSheet->toArray(null, true, false);
         $febLastRowIdx = count($febSheetRows);
         $febSerialized = json_encode($febSheetRows);
+        $this->assertNotContains('Harga Satuan', $febSheetRows[0]);
         $this->assertStringContainsString('Kertas A4 80gr', $febSerialized);
         $this->assertStringNotContainsString('Tinta Printer Hitam', $febSerialized);
         $febLastRow = end($febSheetRows);
         $this->assertSame('TOTAL FEBRUARI 2026', $febLastRow[2]);
         $this->assertSame(14, (int) $febLastRow[8]);
-        $this->assertSame(700000, (int) $febLastRow[11]);
+        $this->assertSame(700000, (int) $febLastRow[10]);
         $this->assertSame('"Rp "#,##0', $febSheet->getCell('K2')->getStyle()->getNumberFormat()->getFormatCode());
-        $this->assertSame('"Rp "#,##0', $febSheet->getCell('L2')->getStyle()->getNumberFormat()->getFormatCode());
+        $this->assertSame('"Rp "#,##0', $febSheet->getCell('K' . $febLastRowIdx)->getStyle()->getNumberFormat()->getFormatCode());
         $this->assertStringStartsWith('Rp ', $febSheet->getCell('K2')->getFormattedValue());
-        $this->assertStringStartsWith('Rp ', $febSheet->getCell('L2')->getFormattedValue());
-        $this->assertStringStartsWith('Rp ', $febSheet->getCell('L' . $febLastRowIdx)->getFormattedValue());
+        $this->assertStringStartsWith('Rp ', $febSheet->getCell('K' . $febLastRowIdx)->getFormattedValue());
+        $this->assertSame('Februari 2026', $febSheet->getCell('L2')->getValue());
 
         // Verifikasi ringkasan & baris total pada halaman Data Persediaan (tanpa dan dengan filter kategori)
         $masterAll = $this->actingAs($admin)->get(route('adminpersediaan.data-persediaan'));
         $masterAll->assertOk();
-        $masterAll->assertSee('Harga Satuan');
-        $masterAll->assertSee('Rp 50.000');
+        $masterAll->assertDontSee('<th>Harga Satuan</th>', false);
         $masterAll->assertSee('Rp 600.000');
         $masterAll->assertSee('TOTAL KESELURUHAN (3 Barang)');
         $masterAll->assertSee('Rp 1.000.000');

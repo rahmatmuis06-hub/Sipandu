@@ -294,7 +294,6 @@
                     <th class="text-center" style="width: 55px;">Masuk</th>
                     <th class="text-center" style="width: 55px;">Keluar</th>
                     <th class="text-center" style="width: 60px;">Stok Akhir</th>
-                    <th class="text-right" style="width: 88px;">Harga Satuan</th>
                     <th class="text-right" style="width: 98px;">Nilai Akhir</th>
                 </tr>
             </thead>
@@ -310,12 +309,11 @@
                         <td class="text-center text-green">+{{ number_format($item->masuk_periode ?? 0, 0, ',', '.') }}</td>
                         <td class="text-center text-red">-{{ number_format($item->keluar_periode ?? 0, 0, ',', '.') }}</td>
                         <td class="text-center"><strong>{{ number_format($item->stok_akhir ?? 0, 0, ',', '.') }}</strong></td>
-                        <td class="text-right mono">Rp {{ number_format($item->harga_satuan ?? 0, 0, ',', '.') }}</td>
                         <td class="text-right mono"><strong>Rp {{ number_format($item->nilai_akhir ?? 0, 0, ',', '.') }}</strong></td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="11" class="text-center" style="padding: 18px;">
+                        <td colspan="10" class="text-center" style="padding: 18px;">
                             Tidak ada data persediaan pada bulan {{ $recap['label'] }}.
                         </td>
                     </tr>
@@ -329,7 +327,6 @@
                     <td class="text-center text-green">+{{ number_format($recap['total_masuk'], 0, ',', '.') }}</td>
                     <td class="text-center text-red">-{{ number_format($recap['total_keluar'], 0, ',', '.') }}</td>
                     <td class="text-center">{{ number_format($recap['total_stok_akhir'], 0, ',', '.') }}</td>
-                    <td class="text-right">-</td>
                     <td class="text-right mono">Rp {{ number_format($recap['total_nilai_akhir'], 0, ',', '.') }}</td>
                 </tr>
             </tfoot>

@@ -40,7 +40,6 @@ class LaporanDataPersediaanMonthSheet implements FromArray, WithHeadings, WithSt
             'Keluar',
             'Stok Akhir',
             'Status Stok',
-            'Harga Satuan',
             'Nilai Akhir',
             'Bulan',
         ];
@@ -63,7 +62,6 @@ class LaporanDataPersediaanMonthSheet implements FromArray, WithHeadings, WithSt
                 (int) ($item->keluar_periode ?? 0),
                 (int) ($item->stok_akhir ?? 0),
                 $item->status_stok ?? 'Tersedia',
-                (float) ($item->harga_satuan ?? 0),
                 (float) ($item->nilai_akhir ?? 0),
                 $this->recap['label'] ?? $this->recap['bulan'],
             ];
@@ -80,7 +78,6 @@ class LaporanDataPersediaanMonthSheet implements FromArray, WithHeadings, WithSt
             (int) ($this->recap['total_masuk'] ?? 0),
             (int) ($this->recap['total_keluar'] ?? 0),
             (int) ($this->recap['total_stok_akhir'] ?? 0),
-            '',
             '',
             (float) ($this->recap['total_nilai_akhir'] ?? 0),
             $label,
@@ -125,7 +122,6 @@ class LaporanDataPersediaanMonthSheet implements FromArray, WithHeadings, WithSt
     {
         return [
             'K' => '"Rp "#,##0',
-            'L' => '"Rp "#,##0',
         ];
     }
 }

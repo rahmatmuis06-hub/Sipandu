@@ -483,7 +483,6 @@
                 <th class="text-center">Masuk</th>
                 <th class="text-center">Keluar</th>
                 <th class="text-center">Stok Akhir</th>
-                <th class="text-right">Harga Satuan</th>
                 <th class="text-right">Nilai Akhir</th>
               </tr>
             </thead>
@@ -507,12 +506,11 @@
                     <strong>{{ number_format($stokQty, 0, ',', '.') }}</strong>
                     <span class="badge-stok {{ $statusClass }}">{{ $statusLabel }}</span>
                   </td>
-                  <td class="text-right font-mono">Rp {{ number_format($item->harga_satuan ?? 0, 0, ',', '.') }}</td>
                   <td class="text-right font-mono text-blue">Rp {{ number_format($item->nilai_akhir ?? 0, 0, ',', '.') }}</td>
                 </tr>
               @empty
                 <tr>
-                  <td colspan="11" style="text-align:center; padding:36px; color:var(--muted);">
+                  <td colspan="10" style="text-align:center; padding:36px; color:var(--muted);">
                     Tidak ada data persediaan pada bulan {{ $recap['label'] }}.
                   </td>
                 </tr>
@@ -526,7 +524,6 @@
                 <td class="text-center text-green">+{{ number_format($recap['total_masuk'], 0, ',', '.') }}</td>
                 <td class="text-center text-danger">-{{ number_format($recap['total_keluar'], 0, ',', '.') }}</td>
                 <td class="text-center">{{ number_format($recap['total_stok_akhir'], 0, ',', '.') }}</td>
-                <td class="text-right">-</td>
                 <td class="text-right font-mono text-blue">Rp {{ number_format($recap['total_nilai_akhir'], 0, ',', '.') }}</td>
               </tr>
             </tfoot>
