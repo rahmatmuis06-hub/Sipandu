@@ -261,6 +261,9 @@
     </div>
     <div class="modal-actions">
       <button class="btn btn-detail" onclick="closeModal()">Tutup</button>
+      <a id="modalPreviewSuratLink" href="#" target="_blank" class="btn btn-detail" style="text-decoration:none; background:#EEF2FF; color:#4361EE; border:1px solid #C7D2FE;">
+        Preview Surat Sewa
+      </a>
       <button class="btn btn-approve" id="modalApproveBtn" onclick="approvePeminjaman(currentPeminjamanId)" style="display: none;">
         <svg viewBox="0 0 24 24" style="width: 14px;"><polyline points="20 6 9 17 4 12"/></svg>
         Setujui Sekarang
@@ -279,7 +282,7 @@
     </div>
     <div class="page-header-text">
       <h1>Persetujuan Peminjaman Gedung</h1>
-      <p>{{ $peminjaman->whereIn('status', ['dalam_review'])->count() }} permintaan menunggu verifikasi</p>
+      <p>{{ $peminjaman->whereIn('status', ['dalam_review', 'diteruskan_kasubag'])->count() }} permintaan menunggu verifikasi</p>
     </div>
   </div>
 
@@ -299,11 +302,11 @@
   <!-- Stats -->
   <div class="stats-grid">
     <div class="stat-card">
-      <div class="stat-number">{{ $peminjaman->whereIn('status', ['dalam_review'])->count() }}</div>
+      <div class="stat-number">{{ $peminjaman->whereIn('status', ['dalam_review', 'diteruskan_kasubag'])->count() }}</div>
       <div class="stat-label">Menunggu Review</div>
     </div>
     <div class="stat-card">
-      <div class="stat-number">{{ $peminjaman->where('status', 'disetujui_kasubag')->count() }}</div>
+      <div class="stat-number">{{ $peminjaman->whereIn('status', ['disetujui_kasubag', 'disetujui'])->count() }}</div>
       <div class="stat-label">Disetujui Kasubag</div>
     </div>
     <div class="stat-card">
@@ -322,16 +325,17 @@
     </div>
 
     @foreach($peminjaman as $item)
-    <div class="req-card {{ $item->status == 'dalam_review' ? 'highlighted' : '' }}" 
+    @php $isWaiting = in_array($item->status, ['dalam_review', 'diteruskan_kasubag']); @endphp
+    <div class="req-card {{ $isWaiting ? 'highlighted' : '' }}" 
          data-search="{{ strtolower($item->nama_lengkap) }} {{ strtolower($item->instansi_lembaga) }}">
       <div class="req-info">
         <div class="req-tags">
           <span class="tag id">REQ{{ str_pad($item->id, 3, '0', STR_PAD_LEFT) }}</span>
-          <span class="tag {{ $item->status == 'dalam_review' ? 'pending' : 'review' }}">
-            {{ $item->status == 'dalam_review' ? 'Menunggu' : 'Disetujui Kasubag' }}
+          <span class="tag {{ $isWaiting ? 'pending' : 'review' }}">
+            {{ $isWaiting ? 'Menunggu' : 'Disetujui Kasubag' }}
           </span>
         </div>
-        <div class="req-name">{{ $item->gedung->nama_gedung ?? 'Gedung Tidak Ditemukan' }} 
+        <div class="req-name">{{ $item->gedung->nama_gedung ?? $item->nama_fasilitas ?? 'Gedung Tidak Ditemukan' }} 
           ({{ $item->fasilitas }} - {{ $item->nama_fasilitas ?? '-' }})</div>
         <div class="req-meta">
           <span>Pemohon: <strong>{{ $item->nama_lengkap }}</strong></span>
@@ -357,7 +361,15 @@
           </svg> 
           Detail
         </button>
-        @if($item->status == 'diteruskan_kasubag')
+        <a href="{{ route('kasubag.peminjaman-gedung.surat-perjanjian', $item->id) }}" target="_blank"
+           class="btn btn-detail" style="text-decoration:none; background:#EEF2FF; color:#4361EE; border:1px solid #C7D2FE;">
+          <svg viewBox="0 0 24 24">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+          </svg>
+          Preview Surat Sewa
+        </a>
+        @if($isWaiting)
         <button class="btn btn-approve" onclick="approvePeminjaman({{ $item->id }})">
           <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg> 
           Setuju
@@ -417,49 +429,54 @@ function showDetail(id) {
         .then(data => {
             // 1. HEADER
             document.getElementById('modalReqId').textContent = `REQ${data.id}`;
-            document.getElementById('modalGedungName').textContent = data.gedung.nama_gedung;
-            document.getElementById('modalFasilitas').textContent = `${data.fasilitas} - ${data.nama_fasilitas}`;
+            document.getElementById('modalGedungName').textContent = data.gedung?.nama_gedung || data.nama_fasilitas || data.fasilitas || '-';
+            document.getElementById('modalFasilitas').textContent = `${data.fasilitas || '-'} - ${data.nama_fasilitas || '-'}`;
             
             // 2. PEMOHON
-            document.getElementById('modalNamaLengkap').textContent = data.nama_lengkap;
-            document.getElementById('modalNipNik').textContent = data.nip_nik;
-            document.getElementById('modalInstansi').textContent = data.instansi_lembaga;
-            document.getElementById('modalKabupaten').textContent = data.kabupaten_kota;
+            document.getElementById('modalNamaLengkap').textContent = data.nama_lengkap || '-';
+            document.getElementById('modalNipNik').textContent = data.nip_nik || '-';
+            document.getElementById('modalInstansi').textContent = data.instansi_lembaga || '-';
+            document.getElementById('modalKabupaten').textContent = data.kabupaten_kota || '-';
             
             // 3. BIAYA
-            document.getElementById('modalTarif').textContent = `Rp ${parseFloat(data.tarif_per_hari).toLocaleString('id-ID')}`;
-            document.getElementById('modalTotalBayar').textContent = `Rp ${parseFloat(data.total_pembayaran).toLocaleString('id-ID')}`;
+            document.getElementById('modalTarif').textContent = `Rp ${parseFloat(data.tarif_per_hari || 0).toLocaleString('id-ID')}`;
+            document.getElementById('modalTotalBayar').textContent = `Rp ${parseFloat(data.total_pembayaran || 0).toLocaleString('id-ID')}`;
             
             // 4. JADWAL - FORMAT INDONESIA
             const pinjamDate = new Date(data.tanggal_pinjam);
             const kembaliDate = new Date(data.tanggal_kembali);
-            const mulaiTime = new Date(data.jam_mulai);
-            const selesaiTime = new Date(data.jam_selesai);
+            const mulaiTime = data.jam_mulai ? new Date(data.jam_mulai) : null;
+            const selesaiTime = data.jam_selesai ? new Date(data.jam_selesai) : null;
             
-            document.getElementById('modalTanggalPinjam').textContent = pinjamDate.toLocaleDateString('id-ID', {day:'numeric', month:'long', year:'numeric'});
-            document.getElementById('modalTanggalKembali').textContent = kembaliDate.toLocaleDateString('id-ID', {day:'numeric', month:'long', year:'numeric'});
-            document.getElementById('modalJamMulai').textContent = mulaiTime.toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'});
-            document.getElementById('modalJamSelesai').textContent = selesaiTime.toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'});
-            document.getElementById('modalLamaPinjam').textContent = `${data.lama_peminjaman_hari} hari`;
+            document.getElementById('modalTanggalPinjam').textContent = isNaN(pinjamDate) ? '-' : pinjamDate.toLocaleDateString('id-ID', {day:'numeric', month:'long', year:'numeric'});
+            document.getElementById('modalTanggalKembali').textContent = isNaN(kembaliDate) ? '-' : kembaliDate.toLocaleDateString('id-ID', {day:'numeric', month:'long', year:'numeric'});
+            document.getElementById('modalJamMulai').textContent = (mulaiTime && !isNaN(mulaiTime)) ? mulaiTime.toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'}) : '-';
+            document.getElementById('modalJamSelesai').textContent = (selesaiTime && !isNaN(selesaiTime)) ? selesaiTime.toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'}) : '-';
+            document.getElementById('modalLamaPinjam').textContent = `${data.lama_peminjaman_hari || 1} hari`;
             
             // 5. DETAIL
-            document.getElementById('modalTujuan').textContent = data.tujuan_penggunaan;
-            document.getElementById('modalKontak').textContent = data.nomor_kontak;
+            document.getElementById('modalTujuan').textContent = data.tujuan_penggunaan || '-';
+            document.getElementById('modalKontak').textContent = data.nomor_kontak || '-';
             
             // 6. STATUS
-            document.getElementById('modalStatus').textContent = data.status_text;
+            document.getElementById('modalStatus').textContent = data.status_text || '-';
             document.getElementById('modalStatus').parentElement.className = `status-badge status-${data.status}`;
-            document.getElementById('modalKomentar').textContent = data.komentar;
-            document.getElementById('modalAdminReview').textContent = data.reviewer.name;
+            document.getElementById('modalKomentar').textContent = data.komentar || '-';
+            document.getElementById('modalAdminReview').textContent = data.reviewer?.name || '-';
             
             // 7. SURAT
-            if (data.surat_url) {
+            const suratSection = document.getElementById('modalSuratSection');
+            if (suratSection && data.surat_url) {
                 document.getElementById('modalSuratLink').href = data.surat_url;
-                document.getElementById('modalSuratSection').style.display = 'block';
+                suratSection.style.display = 'block';
+            }
+            const previewLink = document.getElementById('modalPreviewSuratLink');
+            if (previewLink) {
+                previewLink.href = `/kasubag/peminjaman-gedung/${id}/surat-perjanjian`;
             }
             
             // 8. APPROVE BUTTON
-            document.getElementById('modalApproveBtn').style.display = data.status === 'dalam_review' ? 'flex' : 'none';
+            document.getElementById('modalApproveBtn').style.display = (data.status === 'dalam_review' || data.status === 'diteruskan_kasubag') ? 'flex' : 'none';
         })
         .catch(err => {
             console.error('Error:', err);

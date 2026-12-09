@@ -2,296 +2,363 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Surat Perjanjian Peminjaman Gedung - {{ $peminjaman->id }}</title>
+    <title>Surat Perjanjian Sewa - {{ $peminjaman->id }}</title>
     <style>
-        /* 1. PENGATURAN HALAMAN */
         @page {
             size: A4 portrait;
-            margin-top: 3cm;
-            margin-bottom: 2cm;
-            margin-left: 2.5cm;
-            margin-right: 2.5cm;
+            margin: 1.3cm 2.0cm 1.6cm 2.2cm;
         }
 
-        /* 2. TYPOGRAPHY */
         body {
             margin: 0;
             padding: 0;
-            font-family: Arial, Helvetica, sans-serif;
-            font-size: 10pt; 
+            font-family: 'Times New Roman', Times, serif;
+            font-size: 10.5pt;
             line-height: 1.4;
-            color: #000;
+            color: #000000;
         }
 
-        .text-center { text-align: center; }
-        .text-justify { text-align: justify; }
-        .font-bold { font-weight: bold; }
-        .italic { font-style: italic; }
-        .underline { text-decoration: underline; }
-        
-        .mb-5 { margin-bottom: 5px; }
-        .mb-10 { margin-bottom: 10px; }
-        .mb-15 { margin-bottom: 15px; }
-
-        /* 3. KOP SURAT */
         .kop-surat {
             width: 100%;
-            margin-bottom: 15px;
+            border-bottom: 1.5px solid #000000;
+            padding-bottom: 6px;
+            margin-bottom: 12px;
         }
         .kop-surat img {
-            width: 100%; 
+            width: 100%;
             height: auto;
-        }
-
-        .judul-surat {
-            font-size: 12pt;
-            font-weight: bold;
-            text-decoration: underline;
-            margin-bottom: 2px;
-            text-transform: uppercase;
-        }
-
-        /* 4. TABEL DATA */
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 15px;
-        }
-        td {
-            vertical-align: top;
-            padding: 3px 0;
-        }
-        .td-label { width: 150px; }
-        .td-titikdua { width: 15px; text-align: center; }
-
-        /* TABEL RINCIAN BIAYA */
-        .tabel-rincian {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 5px;
-            margin-bottom: 15px;
-        }
-        .tabel-rincian th, .tabel-rincian td {
-            border: 1px solid #000;
-            padding: 6px;
-            text-align: left;
-        }
-        .tabel-rincian th {
-            background-color: #f0f0f0;
-            text-align: center;
-        }
-
-        /* 5. TANDA TANGAN */
-        .ttd-table {
-            width: 100%;
-            text-align: center;
-            margin-top: 20px;
-            page-break-inside: avoid; 
-        }
-        .ttd-table td {
-            width: 50%;
-            padding: 5px;
-            vertical-align: top;
-        }
-        .ttd-img-container {
-            height: 70px;
-            margin: 5px 0;
             display: block;
         }
-        .ttd-img-container img {
-            max-height: 70px;
-            max-width: 120px;
-        }
-        .ttd-nama {
-            font-weight: bold;
-            text-decoration: underline;
+        .kop-fallback {
+            text-align: center;
+            font-size: 11pt;
+            line-height: 1.25;
         }
 
-        /* 6. FOOTER */
-        .footer {
-            position: fixed;
-            bottom: -1cm; 
-            left: 0;
-            right: 0;
-            font-size: 8pt; 
-            color: #555;
+        .header-judul {
             text-align: center;
-            border-top: 1px solid #ccc;
-            padding-top: 4px;
+            margin-bottom: 14px;
+        }
+        .judul-surat {
+            font-size: 11.5pt;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            margin: 0 0 2px 0;
+        }
+        .nomor-surat {
+            font-size: 10.5pt;
+            margin: 0;
+        }
+
+        .section-intro {
+            margin: 0 0 4px 0;
+            text-align: justify;
+        }
+
+        .party-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 2px;
+        }
+        .party-table td {
+            vertical-align: top;
+            padding: 1.5px 0;
+        }
+        .party-label {
+            width: 130px;
+        }
+        .party-colon {
+            width: 16px;
+            text-align: center;
+        }
+        .party-role {
+            margin: 2px 0 10px 0;
+        }
+
+        .clause-intro {
+            margin: 6px 0 6px 0;
+            text-align: justify;
+        }
+
+        .clause-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 8px;
+        }
+        .clause-table > tbody > tr > td {
+            vertical-align: top;
+            padding: 2px 0;
+        }
+        .clause-letter {
+            width: 22px;
+            font-weight: normal;
+        }
+
+        .tabel-bmn {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 5px 0 6px 0;
+        }
+        .tabel-bmn th,
+        .tabel-bmn td {
+            border: 1px solid #000000;
+            padding: 4px 7px;
+            vertical-align: middle;
+        }
+        .tabel-bmn th {
+            text-align: center;
+            font-weight: bold;
+            background-color: #ffffff;
+        }
+        .text-center { text-align: center; }
+        .text-left { text-align: left; }
+        .text-justify { text-align: justify; }
+
+        .jangka-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 2px;
+        }
+        .jangka-table td {
+            vertical-align: top;
+            padding: 1.5px 0;
+        }
+        .jangka-label {
+            width: 112px;
+        }
+        .jangka-colon {
+            width: 16px;
+            text-align: center;
+        }
+
+        .hak-list {
+            margin: 3px 0 4px 0;
+            padding-left: 18px;
+        }
+        .hak-list li {
+            margin-bottom: 4px;
+            text-align: justify;
+        }
+
+        .penutup {
+            margin-top: 10px;
+            margin-bottom: 14px;
+            text-align: justify;
+        }
+
+        .ttd-wrap {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 22px;
+            page-break-inside: avoid;
+        }
+        .ttd-wrap td {
+            vertical-align: top;
+            padding: 0;
+        }
+        .ttd-space {
+            height: 70px;
+            margin: 4px 0;
+        }
+        .ttd-space img {
+            max-height: 66px;
+            max-width: 170px;
         }
     </style>
 </head>
 <body>
 
-    {{-- KOP SURAT --}}
+    {{-- KOP SURAT TERBARU (KEMENDIKDASMEN) --}}
     <div class="kop-surat">
-        <img src="{{ public_path('storage/kop_surat.png') }}" alt="Kop Surat BPMP"> 
+        @if(!empty($kopSuratSrc))
+            <img src="{{ $kopSuratSrc }}" alt="Kop Surat BPMP Provinsi Gorontalo">
+        @else
+            <div class="kop-fallback">
+                <strong>KEMENTERIAN PENDIDIKAN DASAR DAN MENENGAH</strong><br>
+                <strong>BALAI PENJAMINAN MUTU PENDIDIKAN PROVINSI GORONTALO</strong><br>
+                <span style="font-size: 9pt;">Jalan dr. Zainal Umar Sidiki, Tilongkabila, Bone Bolango, 96554 | Kotak Pos 1024 | www.kemendikdasmen.go.id</span>
+            </div>
+        @endif
     </div>
 
-    <div class="text-center mb-15">
-        <div class="judul-surat">SURAT PERJANJIAN SEWA / PEMINJAMAN FASILITAS</div>
-        @php
-            $nomor_urut = str_pad($peminjaman->id, 3, '0', STR_PAD_LEFT);
-            $tahun_surat = \Carbon\Carbon::parse($tanggalSurat ?? $peminjaman->tanggal_approval ?? $peminjaman->created_at)->format('Y');
-        @endphp
-        <div>Nomor: {{ $nomor_urut }}/SP.PP/BPMP/{{ $tahun_surat }}</div>
+    <div class="header-judul">
+        <div class="judul-surat">SURAT PERJANJIAN SEWA</div>
+        <div class="nomor-surat">Nomor : {!! $nomorSuratHtml !!}</div>
     </div>
 
-    @php
-        // Menggunakan tanggal disetujuinya dokumen, atau tanggal dibuat jika belum disetujui
-        $tgl = $tanggalSurat ?? $peminjaman->tanggal_approval ?? $peminjaman->created_at ?? now();
-        $hari = \Carbon\Carbon::parse($tgl)->locale('id')->translatedFormat('l');
-        $tanggal_teks = \Carbon\Carbon::parse($tgl)->locale('id')->translatedFormat('j');
-        $bulan = \Carbon\Carbon::parse($tgl)->locale('id')->translatedFormat('F');
-        $tahun = \Carbon\Carbon::parse($tgl)->locale('id')->translatedFormat('Y');
-    @endphp
-    <div class="text-justify mb-10">
-        Pada hari ini <span class="font-bold italic">{{ $hari }}</span> tanggal <span class="font-bold italic">{{ $tanggal_teks }}</span> bulan <span class="font-bold italic">{{ $bulan }}</span> tahun <span class="font-bold italic">{{ $tahun }}</span>, kami yang bertanda tangan di bawah ini:
-    </div>
+    <p class="section-intro">Yang bertandatangan di bawah ini:</p>
 
-    <table>
+    <table class="party-table">
         <tr>
-            <td class="td-label">1. Nama</td>
-            <td class="td-titikdua">:</td>
-            <td class="font-bold">{{ $admin->name ?? 'Admin Sarpras / Kasubag TU' }}</td>
+            <td class="party-label">Nama</td>
+            <td class="party-colon">:</td>
+            <td>{{ $kepala->name ?? '........................................' }}</td>
         </tr>
         <tr>
-            <td style="padding-left: 13px;">NIP</td>
-            <td class="td-titikdua">:</td>
-            <td>{{ $admin->nip ?? '-' }}</td>
+            <td class="party-label">NIP</td>
+            <td class="party-colon">:</td>
+            <td>{{ $kepala->nip ?? '........................................' }}</td>
         </tr>
         <tr>
-            <td style="padding-left: 13px;">Jabatan</td>
-            <td class="td-titikdua">:</td>
-            <td>{{ $admin->jabatan ?? 'Pengelola Barang Milik Negara (BMN)' }}</td>
+            <td class="party-label">Jabatan</td>
+            <td class="party-colon">:</td>
+            <td>Kepala</td>
         </tr>
         <tr>
-            <td colspan="3" class="text-justify" style="padding-top: 5px;">
-                Dalam hal ini bertindak untuk dan atas nama <b>Balai Penjaminan Mutu Pendidikan (BPMP) Provinsi Gorontalo</b>, yang selanjutnya disebut sebagai <b>PIHAK PERTAMA</b>.
-            </td>
+            <td class="party-label">Unit Kerja</td>
+            <td class="party-colon">:</td>
+            <td>Balai Penjaminan Mutu Pendidikan Provinsi Gorontalo</td>
+        </tr>
+        <tr>
+            <td class="party-label">Alamat</td>
+            <td class="party-colon">:</td>
+            <td>Jl. Dr. Zainal Umar Sidiki Kecamatan Tilongkabila Kabupaten Bone Bolango Provinsi Gorontalo</td>
         </tr>
     </table>
+    <div class="party-role">Selanjutnya disebut <strong>PIHAK PERTAMA</strong></div>
 
-    <table>
+    <table class="party-table">
         <tr>
-            <td class="td-label">2. Nama</td>
-            <td class="td-titikdua">:</td>
-            <td class="font-bold">{{ $peminjaman->nama_lengkap }}</td>
+            <td class="party-label">Nama</td>
+            <td class="party-colon">:</td>
+            <td>{{ $peminjaman->nama_lengkap }}</td>
         </tr>
         <tr>
-            <td style="padding-left: 13px;">NIP / NIK</td>
-            <td class="td-titikdua">:</td>
-            <td>{{ $peminjaman->nip_nik ?? '-' }}</td>
+            <td class="party-label">{{ $nipLabelPihakKedua }}</td>
+            <td class="party-colon">:</td>
+            <td>{{ $peminjaman->nip_nik ?: '-' }}</td>
         </tr>
         <tr>
-            <td style="padding-left: 13px;">Instansi/Lembaga</td>
-            <td class="td-titikdua">:</td>
-            <td>{{ $peminjaman->instansi_lembaga ?? '-' }}</td>
+            <td class="party-label">Jabatan</td>
+            <td class="party-colon">:</td>
+            <td>{{ $jabatanPihakKedua }}</td>
         </tr>
         <tr>
-            <td colspan="3" class="text-justify" style="padding-top: 5px;">
-                Dalam hal ini bertindak untuk dan atas nama pribadi / instansi yang bersangkutan, yang selanjutnya disebut sebagai <b>PIHAK KEDUA</b>.
-            </td>
+            <td class="party-label">Unit Kerja</td>
+            <td class="party-colon">:</td>
+            <td>{{ $peminjaman->instansi_lembaga ?: '-' }}</td>
         </tr>
     </table>
+    <div class="party-role">Selanjutnya disebut <strong>PIHAK KEDUA</strong></div>
 
-    <div class="text-justify mb-10">
-        PIHAK PERTAMA dan PIHAK KEDUA sepakat untuk mengadakan perjanjian sewa / peminjaman fasilitas Gedung milik BPMP Provinsi Gorontalo dengan rincian dan ketentuan sebagai berikut:
-    </div>
+    <p class="clause-intro">Dalam hal ini telah disetujui kesepakatan dengan ketentuan dan syarat-syarat sebagai berikut :</p>
 
-    <table class="tabel-rincian">
+    <table class="clause-table">
         <tr>
-            <th colspan="2">RINCIAN PEMINJAMAN FASILITAS</th>
-        </tr>
-        <tr>
-            <td style="width: 35%;"><b>Nama Fasilitas / Gedung</b></td>
-            <td style="width: 65%;">{{ $peminjaman->nama_fasilitas ?? $peminjaman->fasilitas }}</td>
-        </tr>
-        <tr>
-            <td><b>Tujuan Penggunaan</b></td>
-            <td>{{ $peminjaman->tujuan_penggunaan }}</td>
-        </tr>
-        <tr>
-            <td><b>Jadwal Penggunaan</b></td>
+            <td class="clause-letter">A.</td>
             <td>
-                {{ \Carbon\Carbon::parse($peminjaman->tanggal_pinjam)->translatedFormat('d M Y') }} s.d {{ \Carbon\Carbon::parse($peminjaman->tanggal_kembali)->translatedFormat('d M Y') }}
-                <br>
-                <i>(Pukul: {{ \Carbon\Carbon::parse($peminjaman->jam_mulai)->format('H:i') }} - {{ \Carbon\Carbon::parse($peminjaman->jam_selesai)->format('H:i') }} WITA)</i>
+                <div>Jenis dan jumlah barang yang disewakan</div>
+                <table class="tabel-bmn">
+                    <thead>
+                        <tr>
+                            <th style="width: 8%;">No.</th>
+                            <th style="width: 34%;">Jenis BMN</th>
+                            <th style="width: 20%;">Jumlah BMN</th>
+                            <th style="width: 38%;">Keterangan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($itemsSewa as $idx => $itemRow)
+                            <tr>
+                                <td class="text-center">{{ $idx + 1 }}</td>
+                                <td class="text-left">{{ $itemRow['jenis_bmn'] }}</td>
+                                <td class="text-center">{{ $itemRow['jumlah_bmn'] }}</td>
+                                <td class="text-left">{{ $itemRow['keterangan'] }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
             </td>
         </tr>
         <tr>
-            <td><b>Jumlah Peserta</b></td>
-            <td>{{ $peminjaman->jumlah_peserta ?? 0 }} Orang</td>
+            <td class="clause-letter">B.</td>
+            <td style="padding-bottom: 6px;">
+                <div>Biaya Sewa</div>
+                <div>Penyewaan dikenakan biaya sebesar {{ $biayaFormatted }}</div>
+            </td>
         </tr>
         <tr>
-            <td><b>Total Biaya Sewa / PNBP</b></td>
-            <td><b>Rp {{ number_format($peminjaman->total_pembayaran, 0, ',', '.') }}</b> 
-                <br><i>(Status: {{ $peminjaman->status_pembayaran === 'lunas' ? 'LUNAS' : 'BELUM LUNAS' }})</i>
+            <td class="clause-letter">C.</td>
+            <td style="padding-bottom: 6px;">
+                <div>Besaran dan Jangka Waktu Sewa</div>
+                <table class="jangka-table">
+                    <tr>
+                        <td class="jangka-label">Perioditas</td>
+                        <td class="jangka-colon">:</td>
+                        <td>{{ $perioditas }}</td>
+                    </tr>
+                    <tr>
+                        <td class="jangka-label">Hari</td>
+                        <td class="jangka-colon">:</td>
+                        <td>{{ $hariDisplay }}</td>
+                    </tr>
+                    <tr>
+                        <td class="jangka-label">Tanggal</td>
+                        <td class="jangka-colon">:</td>
+                        <td>{{ $tanggalSewaDisplay }}</td>
+                    </tr>
+                    <tr>
+                        <td class="jangka-label">Jangka Waktu</td>
+                        <td class="jangka-colon">:</td>
+                        <td>{{ $jangkaWaktuDisplay }}</td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+        <tr>
+            <td class="clause-letter">D.</td>
+            <td style="padding-bottom: 6px;">
+                <div>Peruntukan Sewa :</div>
+                <div class="text-justify">Penyewaan dilakukan dalam rangka {{ trim((string) ($peminjaman->tujuan_penggunaan ?? '-')) }}.</div>
+            </td>
+        </tr>
+        <tr>
+            <td class="clause-letter">E.</td>
+            <td style="padding-bottom: 4px;">
+                <div>Hak dan Kewajiban :</div>
+                <ol class="hak-list">
+                    <li>PIHAK PERTAMA menyewakan ruangan Balai Penjaminan Mutu Pendidikan (BPMP) Provinsi Gorontalo kepada PIHAK KEDUA dalam keadaan baik;</li>
+                    <li>PIHAK KEDUA bertanggungjawab melakukan pembayaran sewa minimal 2 (dua) hari sebelum pelaksanaan kegiatan dan/atau sesuai dengan kesepakatan bersama;</li>
+                    <li>PIHAK KEDUA bertanggungjawab mengganti kerugian yang disebabkan kerusakan dan kehilangan oleh PIHAK KEDUA selama jangka waktu sewa dan mengembalikan BMN yang disewa dalam kondisi baik dan lengkap</li>
+                </ol>
+            </td>
+        </tr>
+        <tr>
+            <td class="clause-letter">F.</td>
+            <td>
+                <div>Hal lain</div>
+                <div class="text-justify">Jika dalam perjanjian sewa/pinjam pakai ini terjadi perselisihan, maka kedua belah pihak sepakat untuk menyelesaikan secara kekeluargaan.</div>
             </td>
         </tr>
     </table>
-        
-    <div class="text-justify mb-10">
-        <b>KESEPAKATAN DAN TATA TERTIB:</b>
-        <ol style="margin-top: 5px; padding-left: 20px;">
-            <li class="mb-5">PIHAK KEDUA wajib melunasi pembayaran sewa fasilitas (E-Billing / PNBP) sebelum fasilitas digunakan.</li>
-            <li class="mb-5">PIHAK KEDUA dilarang mengalihkan hak penggunaan fasilitas kepada pihak lain tanpa persetujuan tertulis dari PIHAK PERTAMA.</li>
-            <li class="mb-5">PIHAK KEDUA bertanggung jawab penuh untuk menjaga kebersihan, ketertiban, dan keamanan fasilitas yang disewa beserta seluruh barang/alat yang ada di dalamnya.</li>
-            <li>Apabila terjadi kerusakan atau kehilangan atas fasilitas/barang milik BPMP akibat kelalaian PIHAK KEDUA, maka PIHAK KEDUA wajib mengganti kerugian tersebut.</li>
-        </ol>
-    </div>
 
-    <div class="text-justify mb-10" style="text-indent: 40px;">
-        Demikian Surat Perjanjian Sewa/Peminjaman Fasilitas ini dibuat dan disepakati oleh kedua belah pihak dalam keadaan sadar dan tanpa paksaan dari pihak mana pun untuk dapat dipergunakan sebagaimana mestinya.
-    </div>
+    <p class="penutup">
+        Surat Perjanjian Kerjasama ini kami buat dengan sebenar-benarnya, tanpa ada paksaan dari pihak manapun, dibuat rangkap dua yang mana masing-masing memiliki kekuatan hukum yang tetap.
+    </p>
 
-    <div style="text-align: right; margin-right: 15px;">
-        Gorontalo, {{ $tanggal_teks }} {{ $bulan }} {{ $tahun }}
-    </div>
-
-    <table class="ttd-table">
+    <table class="ttd-wrap">
         <tr>
-            <td>
-                <div><b>PIHAK PERTAMA</b><br>Pengelola BMN BPMP</div>
-                <div class="ttd-img-container">
-                    @if(isset($ttdAdmin) && $ttdAdmin)
-                        <img src="{{ $ttdAdmin }}" alt="TTD Admin">
+            <td style="width: 50%; padding-left: 16px;">
+                <div>&nbsp;</div>
+                <div>PIHAK KEDUA</div>
+                <div class="ttd-space"></div>
+                <div><strong>{{ $peminjaman->nama_lengkap }}</strong></div>
+                <div>{{ $nipLabelPihakKedua }}. {{ $peminjaman->nip_nik ?: '........................................' }}</div>
+            </td>
+            <td style="width: 50%; padding-left: 36px;">
+                <div>Gorontalo, {{ $tanggalSuratDisplay }}</div>
+                <div>PIHAK PERTAMA</div>
+                <div class="ttd-space">
+                    @if(!empty($isApproved) && !empty($ttdKepala))
+                        <img src="{{ $ttdKepala }}" alt="TTD Kepala BPMP">
                     @endif
                 </div>
-                <div class="ttd-nama">{{ $admin->name ?? 'Admin Sarpras' }}</div>
-                <div>NIP. {{ $admin->nip ?? '........................' }}</div>
-            </td>
-            <td>
-                <div><b>PIHAK KEDUA</b><br>Penyewa / Peminjam</div>
-                <div class="ttd-img-container">
-                    @if(isset($ttdPeminjam) && $ttdPeminjam)
-                        <img src="{{ $ttdPeminjam }}" alt="TTD Peminjam">
-                    @endif
-                </div>
-                <div class="ttd-nama">{{ $peminjaman->nama_lengkap }}</div>
-                <div>NIP/NIK. {{ $peminjaman->nip_nik ?? '........................' }}</div>
-            </td>
-        </tr>
-        
-        <tr>
-            <td colspan="2" style="padding-top: 15px;">
-                <div>Mengetahui,</div>
-                <div class="font-bold">Kepala BPMP Provinsi Gorontalo</div>
-                <div class="ttd-img-container">
-                    @if(isset($ttdKepala) && $ttdKepala)
-                        <img src="{{ $ttdKepala }}" alt="TTD Kepala">
-                    @endif
-                </div>
-                <div class="ttd-nama">{{ $kepala->name ?? '........................' }}</div>
-                <div>NIP. {{ $kepala->nip ?? '........................' }}</div>
+                <div><strong>{{ $kepala->name ?? '........................................' }}</strong></div>
+                <div>NIP. {{ $kepala->nip ?? '........................................' }}</div>
             </td>
         </tr>
     </table>
-
-    <div class="footer">
-        Dokumen ini diterbitkan secara otomatis oleh Sistem Informasi Pendataan BMN Terpadu (SIPANDU) BPMP Gorontalo<br>
-        Dicetak pada: {{ now()->translatedFormat('d F Y, H:i') }} WITA
-    </div>
 
 </body>
 </html>

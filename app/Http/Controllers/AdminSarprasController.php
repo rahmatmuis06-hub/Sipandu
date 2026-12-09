@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Validation\Rule;
+use App\Services\SuratPerjanjianSewaService;
+use Carbon\Carbon;
 use App\Models\{
     AdminSarpras,
     AssetTetap,
@@ -726,23 +728,20 @@ class AdminSarprasController extends Controller
     //====DAFTAR PEMINJAMAN=========
     public function daftarPeminjaman(Request $request)
     {
-        $query = PeminjamanGedung::with(['user', 'reviewer', 'approver'])
+        $query = PeminjamanGedung::with(['user', 'gedung', 'reviewer', 'approver'])
             ->orderBy('created_at', 'desc');
 
         // Filter status berdasarkan tab
         if ($request->filled('status')) {
-            if ($request->status == 'menunggu') {
-                $query->pendingReview();
-            } elseif ($request->status == 'disetujui') {
-                $query->whereIn('status', ['disetujui_kasubag', 'disetujui']);
-            } elseif ($request->status == 'ditolak') {
+            if ($request->status === 'menunggu' || $request->status === 'pending') {
+                $query->whereIn('status', ['pending', 'dalam_review', 'diteruskan_kasubag']);
+            } elseif ($request->status === 'disetujui') {
+                $query->whereIn('status', ['disetujui_kasubag', 'disetujui', 'selesai', 'dipinjam']);
+            } elseif ($request->status === 'ditolak') {
                 $query->where('status', 'ditolak');
+            } else {
+                $query->where('status', $request->status);
             }
-        }
-
-        // Filter status
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
         }
 
         // Search
@@ -756,8 +755,97 @@ class AdminSarprasController extends Controller
         }
 
         $peminjaman = $query->paginate(15);
+        $gedungList = Gedung::orderBy('nama_gedung')->get();
+        $kategoriOptions = Gedung::kategoriOptions();
 
-        return view('adminsarpras.daftar_peminjaman', compact('peminjaman'));
+        return view('adminsarpras.daftar_peminjaman', compact('peminjaman', 'gedungList', 'kategoriOptions'));
+    }
+
+    /**
+     * Buat peminjaman gedung & draft Surat Perjanjian Sewa secara manual oleh Admin Sarpras.
+     */
+    public function storePeminjamanGedung(Request $request)
+    {
+        SuratPerjanjianSewaService::ensureSuratPerjanjianColumns();
+
+        $validated = $request->validate([
+            'gedung_id'           => 'nullable|integer|exists:gedung,id',
+            'nama_lengkap'        => 'required|string|max:255',
+            'nip_nik'             => 'required|string|max:50',
+            'jabatan_pihak_kedua' => 'required|string|max:255',
+            'instansi_lembaga'    => 'required|string|max:255',
+            'kabupaten_kota'      => 'nullable|string|max:120',
+            'nomor_surat'         => 'nullable|string|max:120',
+            'tanggal_surat'       => 'nullable|date',
+            'perioditas_sewa'     => 'nullable|string|max:50',
+            'tanggal_pinjam'      => 'required|date',
+            'tanggal_kembali'     => 'required|date|after_or_equal:tanggal_pinjam',
+            'jam_mulai'           => 'nullable|string|max:10',
+            'jam_selesai'         => 'nullable|string|max:10',
+            'total_pembayaran'    => 'required|numeric|min:0',
+            'status_pembayaran'   => 'nullable|in:belum_lunas,lunas',
+            'tujuan_penggunaan'   => 'required|string|max:1000',
+            'items_sewa'          => 'required|array|min:1',
+            'items_sewa.*.jenis_bmn'  => 'required|string|max:255',
+            'items_sewa.*.jumlah_bmn' => 'required|integer|min:1',
+            'items_sewa.*.keterangan' => 'required|string|max:255',
+            'teruskan_kasubag'    => 'nullable|boolean',
+        ]);
+
+        $itemsSewa = array_values(array_map(fn(array $row) => [
+            'jenis_bmn'  => trim((string) $row['jenis_bmn']),
+            'jumlah_bmn' => max(1, (int) $row['jumlah_bmn']),
+            'keterangan' => trim((string) $row['keterangan']),
+        ], $validated['items_sewa']));
+
+        $gedung = !empty($validated['gedung_id']) ? Gedung::find($validated['gedung_id']) : null;
+        $mulai = Carbon::parse($validated['tanggal_pinjam']);
+        $selesai = Carbon::parse($validated['tanggal_kembali']);
+        $lamaHari = max(1, (int) ($mulai->diffInDays($selesai) + 1));
+
+        $totalBayar = (float) $validated['total_pembayaran'];
+        $tarifPerHari = $gedung
+            ? (float) $gedung->tarif_sewa
+            : ($lamaHari > 0 ? round($totalBayar / $lamaHari, 2) : 0.0);
+
+        $firstItem = $itemsSewa[0];
+        $forwardNow = $request->boolean('teruskan_kasubag');
+
+        $payload = [
+            'user_id'                   => Auth::id(),
+            'gedung_id'                 => $gedung?->id,
+            'nama_lengkap'              => trim($validated['nama_lengkap']),
+            'nip_nik'                   => trim($validated['nip_nik']),
+            'jabatan_pihak_kedua'       => trim($validated['jabatan_pihak_kedua']),
+            'instansi_lembaga'          => trim($validated['instansi_lembaga']),
+            'kabupaten_kota'            => trim((string) ($validated['kabupaten_kota'] ?? '')) ?: 'Gorontalo',
+            'fasilitas'                 => $gedung?->kategori ?: $firstItem['jenis_bmn'],
+            'nama_fasilitas'            => $gedung?->nama_gedung ?: $firstItem['keterangan'],
+            'tarif_per_hari'            => $tarifPerHari,
+            'tanggal_pinjam'            => $mulai->toDateString(),
+            'tanggal_kembali'           => $selesai->toDateString(),
+            'jam_mulai'                 => trim((string) ($validated['jam_mulai'] ?? '')) ?: '08:00',
+            'jam_selesai'               => trim((string) ($validated['jam_selesai'] ?? '')) ?: '17:00',
+            'lama_peminjaman_hari'      => $lamaHari,
+            'total_pembayaran'          => $totalBayar,
+            'status_pembayaran'         => $validated['status_pembayaran'] ?? 'belum_lunas',
+            'cara_pembayaran'           => 'e-billing',
+            'tujuan_penggunaan'         => trim($validated['tujuan_penggunaan']),
+            'nomor_surat'               => trim((string) ($validated['nomor_surat'] ?? '')) ?: null,
+            'tanggal_surat'             => !empty($validated['tanggal_surat']) ? Carbon::parse($validated['tanggal_surat'])->toDateString() : now()->toDateString(),
+            'perioditas_sewa'           => trim((string) ($validated['perioditas_sewa'] ?? '')) ?: 'Per Hari',
+            'items_sewa'                => $itemsSewa,
+            'status'                    => $forwardNow ? 'diteruskan_kasubag' : 'pending',
+            'reviewed_by_admin_id'      => $forwardNow ? Auth::id() : null,
+            'diteruskan_ke_kasubag_date'=> $forwardNow ? now() : null,
+        ];
+
+        PeminjamanGedung::create($payload);
+
+        return redirect()->route('adminsarpras.daftar-peminjaman')
+            ->with('success', $forwardNow
+                ? 'Surat Perjanjian Sewa berhasil dibuat dan diteruskan ke Kasubag untuk persetujuan!'
+                : 'Draft Surat Perjanjian Sewa berhasil disimpan!');
     }
 
     // Action: Teruskan ke Kasubag
@@ -1017,34 +1105,84 @@ class AdminSarprasController extends Controller
     }
 
     /**
-     * Generate Surat Perjanjian Sewa Peminjaman Gedung (PDF)
+     * Simpan kelengkapan data Surat Perjanjian Sewa (untuk data ULT atau edit draft surat).
+     */
+    public function saveSuratPerjanjianData(Request $request, PeminjamanGedung $peminjaman)
+    {
+        SuratPerjanjianSewaService::ensureSuratPerjanjianColumns();
+
+        $validated = $request->validate([
+            'nomor_surat'         => 'nullable|string|max:120',
+            'tanggal_surat'       => 'nullable|date',
+            'jabatan_pihak_kedua' => 'required|string|max:255',
+            'perioditas_sewa'     => 'nullable|string|max:50',
+            'tanggal_pinjam'      => 'required|date',
+            'tanggal_kembali'     => 'required|date|after_or_equal:tanggal_pinjam',
+            'total_pembayaran'    => 'required|numeric|min:0',
+            'tujuan_penggunaan'   => 'required|string|max:1000',
+            'items_sewa'          => 'required|array|min:1',
+            'items_sewa.*.jenis_bmn'  => 'required|string|max:255',
+            'items_sewa.*.jumlah_bmn' => 'required|integer|min:1',
+            'items_sewa.*.keterangan' => 'required|string|max:255',
+        ]);
+
+        $itemsSewa = array_values(array_map(fn(array $row) => [
+            'jenis_bmn'  => trim((string) $row['jenis_bmn']),
+            'jumlah_bmn' => max(1, (int) $row['jumlah_bmn']),
+            'keterangan' => trim((string) $row['keterangan']),
+        ], $validated['items_sewa']));
+
+        $mulai = Carbon::parse($validated['tanggal_pinjam']);
+        $selesai = Carbon::parse($validated['tanggal_kembali']);
+        $lamaHari = max(1, (int) ($mulai->diffInDays($selesai) + 1));
+
+        $peminjaman->update([
+            'nomor_surat'         => trim((string) ($validated['nomor_surat'] ?? '')) ?: null,
+            'tanggal_surat'       => !empty($validated['tanggal_surat']) ? Carbon::parse($validated['tanggal_surat'])->toDateString() : $peminjaman->tanggal_surat,
+            'jabatan_pihak_kedua' => trim($validated['jabatan_pihak_kedua']),
+            'perioditas_sewa'     => trim((string) ($validated['perioditas_sewa'] ?? '')) ?: 'Per Hari',
+            'tanggal_pinjam'      => $mulai->toDateString(),
+            'tanggal_kembali'     => $selesai->toDateString(),
+            'lama_peminjaman_hari'=> $lamaHari,
+            'total_pembayaran'    => (float) $validated['total_pembayaran'],
+            'tujuan_penggunaan'   => trim($validated['tujuan_penggunaan']),
+            'items_sewa'          => $itemsSewa,
+        ]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success'      => true,
+                'message'      => 'Data Surat Perjanjian Sewa berhasil disimpan!',
+                'generate_url' => route('adminsarpras.peminjaman.generate-surat', $peminjaman->id),
+            ]);
+        }
+
+        if ($request->input('action') === 'download') {
+            return redirect()->route('adminsarpras.peminjaman.generate-surat', $peminjaman->id);
+        }
+
+        return back()->with('success', 'Data Surat Perjanjian Sewa berhasil disimpan!');
+    }
+
+    /**
+     * Generate Surat Perjanjian Sewa Peminjaman Gedung (PDF A4 Portrait)
      */
     public function generateSuratPerjanjianSewa(Request $request, PeminjamanGedung $peminjaman)
     {
-        $request->validate(['tanggal_surat' => 'nullable|date']);
-        $tanggalSurat = $request->date('tanggal_surat');
-        // 1. Ambil data entitas yang terlibat
-        $admin = Auth::user();
-        $kepala = User::where('role', 'kepalabpmp')->first();
+        $request->validate([
+            'tanggal_surat' => 'nullable|date',
+            'mode'          => 'nullable|in:preview,download',
+        ]);
 
-        // 2. Konversi signature menjadi Base64 dengan deteksi MIME yang aman untuk DomPDF
-        $ttdAdmin = $admin?->signature_base64;
-        $ttdKepala = $kepala?->signature_base64;
-        $ttdPeminjam = $peminjaman->user?->signature_base64;
+        $viewData = SuratPerjanjianSewaService::buildPdfViewData($peminjaman, $request->date('tanggal_surat'));
+        $pdf = Pdf::loadView('surat.peminjaman_gedung', $viewData)->setPaper('a4', 'portrait');
+        $filename = 'Surat_Perjanjian_Sewa_' . str_pad($peminjaman->id, 3, '0', STR_PAD_LEFT) . '.pdf';
 
-        // 4. Render tampilan PDF
-        $pdf = Pdf::loadView('surat.peminjaman_gedung', compact(
-            'peminjaman',
-            'admin',
-            'kepala',
-            'ttdAdmin',
-            'ttdKepala',
-            'ttdPeminjam',
-            'tanggalSurat'
-        ));
+        if ($request->query('mode') === 'preview') {
+            return $pdf->stream($filename);
+        }
 
-        // 5. Unduh file PDF
-        return $pdf->download('Surat_peminjaman_gedung' . str_pad($peminjaman->id, 3, '0', STR_PAD_LEFT) . '.pdf');
+        return $pdf->download($filename);
     }
 
     /**

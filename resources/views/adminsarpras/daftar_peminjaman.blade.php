@@ -130,6 +130,7 @@
     width: 520px; max-width: 90vw; box-shadow: 0 20px 60px rgba(0,0,0,.15);
   }
   .modal.modal-lg { width: 600px; }
+  .modal.modal-xl { width: 760px; max-height: 92vh; overflow-y: auto; }
   .modal-title { font-size: 18px; font-weight: 700; margin-bottom: 20px; }
   .form-group { margin-bottom: 16px; }
   .form-label { font-size: 13px; font-weight: 600; margin-bottom: 6px; display: block; color: var(--text-primary); }
@@ -193,22 +194,34 @@
   </div>
 
   <div class="content">
-    <div class="top-bar">
-      <div class="page-hdr">
+    <div class="top-bar" style="flex-wrap: wrap; gap: 14px;">
+      <div class="page-hdr" style="margin-bottom: 0;">
         <div>
           <h1>Daftar Peminjaman Gedung</h1>
           <p>{{ $peminjaman->total() }} data ditemukan</p>
         </div>
       </div>
-      <div class="tabs">
-        <div class="tab active" onclick="filterTab('semua', this)">Semua</div>
-        <div class="tab" onclick="filterTab('disetujui', this)">Disetujui</div>
-        <div class="tab" onclick="filterTab('menunggu', this)">Menunggu</div>
-        <div class="tab" onclick="filterTab('ditolak', this)">Ditolak</div>
+      <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-left:auto;">
+        <div class="tabs">
+          <div class="tab {{ !request('status') ? 'active' : '' }}" onclick="filterTab('semua', this)">Semua</div>
+          <div class="tab {{ request('status') === 'disetujui' ? 'active' : '' }}" onclick="filterTab('disetujui', this)">Disetujui</div>
+          <div class="tab {{ in_array(request('status'), ['menunggu', 'pending']) ? 'active' : '' }}" onclick="filterTab('menunggu', this)">Menunggu</div>
+          <div class="tab {{ request('status') === 'ditolak' ? 'active' : '' }}" onclick="filterTab('ditolak', this)">Ditolak</div>
+        </div>
+        <button type="button" class="btn-primary" onclick="openCreateSuratModal()">
+          + Buat Surat Perjanjian Sewa
+        </button>
       </div>
     </div>
 
     <!-- TOAST NOTIFICATION -->
+    @if($errors->any())
+    <div style="position:fixed;top:90px;right:20px;z-index:1000;padding:12px 20px;background:#fee;color:#dc2626;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,0.15);font-weight:500;max-width:420px;" id="errorToast">
+        {{ $errors->first() }}
+        <button onclick="this.parentElement.remove()" style="margin-left:12px;background:none;border:none;font-size:18px;cursor:pointer;float:right;">&times;</button>
+    </div>
+    @endif
+
     @if(session('error'))
     <div style="position:fixed;top:90px;right:20px;z-index:1000;padding:12px 20px;background:#fee;color:#dc2626;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,0.15);font-weight:500;max-width:400px;" id="errorToast">
         {{ session('error') }}
@@ -243,6 +256,9 @@
 
         <tbody>
         @forelse($peminjaman as $item)
+        @php
+            $resolvedItemsSewa = \App\Services\SuratPerjanjianSewaService::resolveItemsSewa($item);
+        @endphp
         <tr data-status="{{ $item->status }}">
             <td>{{ $loop->iteration + $peminjaman->firstItem() - 1 }}</td>
             <td class="peminjam-name">{{ $item->nama_lengkap }}<br><small class="text-muted" style="color:var(--text-secondary); font-weight:400;">{{ $item->instansi_lembaga }}</small></td>
@@ -271,9 +287,9 @@
             </td>
             <td>
                 <span class="status-badge 
-                    @if($item->status == 'disetujui' || $item->status == 'disetujui_kasubag') badge-approved
+                    @if(in_array($item->status, ['disetujui', 'disetujui_kasubag', 'selesai', 'dipinjam'])) badge-approved
                     @elseif($item->status == 'pending') badge-pending
-                    @elseif($item->status == 'dalam_review') badge-warning
+                    @elseif(in_array($item->status, ['dalam_review', 'diteruskan_kasubag'])) badge-warning
                     @else badge-rejected @endif">
                     {{ ucfirst(str_replace('_', ' ', $item->status)) }}
                 </span>
@@ -305,7 +321,7 @@
                             </svg>
                         </button>
 
-                        @if($item->status == 'pending')
+                        @if(in_array($item->status, ['pending', 'dalam_review']))
                             <button class="act-btn act-forward" title="➡️ Teruskan ke Kasubag" onclick="openForwardModal({{ $item->id }})">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
                             </button>
@@ -315,17 +331,22 @@
                             </button>
                         @endif
 
-                        @if(in_array($item->status, ['disetujui_kasubag', 'disetujui']))
-                            <form action="{{ route('adminsarpras.peminjaman.generate-surat', $item->id) }}" method="GET" target="_blank" style="display:inline-flex; gap:4px; align-items:center;">
-                              <input type="date" name="tanggal_surat" value="{{ now()->format('Y-m-d') }}" required title="Tanggal surat" style="padding:5px; max-width:135px;">
-                              <button type="submit" class="act-btn" style="background: #e0e7ff; color: #4361ee;" title="Generate Surat Perjanjian">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        @if($item->status !== 'ditolak')
+                            <button type="button" class="act-btn"
+                                    style="background: #e0e7ff; color: #4361ee; width: auto; padding: 0 9px; gap: 4px; font-size: 11px; font-weight: 700;"
+                                    title="Kelola / Unduh Surat Perjanjian Sewa"
+                                    data-item='@json($item)'
+                                    data-items-sewa='@json($resolvedItemsSewa)'
+                                    onclick="openSuratModal(this)">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                                    <polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline>
+                                    <polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line>
                                 </svg>
-                              </button>
-                            </form>
+                                Surat Sewa
+                            </button>
+                        @endif
 
+                        @if(in_array($item->status, ['disetujui_kasubag', 'disetujui', 'selesai', 'dipinjam']))
                             <button type="button" class="act-btn" style="background: #dcfce7; color: #10b981;" title="Upload Surat Perjanjian Final" onclick="openUploadModal({{ $item->id }})">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -333,8 +354,8 @@
                                 </svg>
                             </button>
 
-                            @if($item->surat_path)
-                            <a href="{{ asset('storage/' . $item->surat_path) }}" target="_blank" class="act-btn" style="background: #f3e8fd; color: #9333ea;" title="Lihat Dokumen Final">
+                            @if($item->surat_perjanjian_path)
+                            <a href="{{ asset('storage/' . $item->surat_perjanjian_path) }}" target="_blank" class="act-btn" style="background: #f3e8fd; color: #9333ea;" title="Lihat Dokumen Perjanjian Final">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
                                     <polyline points="22 4 12 14.01 9 11.01"></polyline>
@@ -348,7 +369,7 @@
         </tr>
         @empty
         <tr>
-            <td colspan="10" style="text-align: center; padding: 40px; color: var(--text-secondary);">
+            <td colspan="11" style="text-align: center; padding: 40px; color: var(--text-secondary);">
                 Tidak ada data peminjaman
             </td>
         </tr>
@@ -548,6 +569,220 @@
     </div>
 </div>
 
+<!-- ✅ MODAL BUAT SURAT PERJANJIAN SEWA (MANUAL ADMIN SARPRAS) -->
+<div class="modal-overlay" id="createSuratModal">
+    <div class="modal modal-xl">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+            <h3 class="modal-title" style="margin-bottom:0;">📄 Buat Surat Perjanjian Sewa</h3>
+            <button type="button" onclick="closeModal('createSuratModal')" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--text-secondary);">&times;</button>
+        </div>
+        <form method="POST" action="{{ route('adminsarpras.peminjaman.store') }}" id="createSuratForm">
+            @csrf
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Nomor Surat (Opsional)</label>
+                    <input type="text" class="form-input" name="nomor_surat" id="createNomorSurat" placeholder="Kosongkan untuk nomor /C7.30/LK.01.02/{{ now()->year }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Tanggal Surat</label>
+                    <input type="date" class="form-input" name="tanggal_surat" id="createTanggalSurat" value="{{ now()->format('Y-m-d') }}">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Nama PIHAK KEDUA (Penyewa) <span style="color:#e63946">*</span></label>
+                    <input type="text" class="form-input" name="nama_lengkap" required placeholder="Contoh: Andi Isna Arifandi, S.Si, A.Pt">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">NIP / NIK PIHAK KEDUA <span style="color:#e63946">*</span></label>
+                    <input type="text" class="form-input" name="nip_nik" required placeholder="Masukkan NIP (18 digit) atau NIK (16 digit)">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Jabatan PIHAK KEDUA <span style="color:#e63946">*</span></label>
+                    <input type="text" class="form-input" name="jabatan_pihak_kedua" required placeholder="Contoh: Ketua Tim Pencegahan dan Pemberdayaan Masyarakat">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Unit Kerja / Instansi <span style="color:#e63946">*</span></label>
+                    <input type="text" class="form-input" name="instansi_lembaga" required placeholder="Contoh: BNN Kabupaten Bone Bolango">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Pilih Gedung / Fasilitas Master (Opsional)</label>
+                    <select class="form-input" name="gedung_id" id="createGedungId" onchange="onCreateGedungChange(this)">
+                        <option value="">-- Pilih Gedung / Ruangan --</option>
+                        @foreach($gedungList ?? [] as $g)
+                            @php
+                                $katLabel = $kategoriOptions[$g->kategori] ?? ucwords(str_replace('_', ' ', $g->kategori ?? 'Ruang / Gedung'));
+                            @endphp
+                            <option value="{{ $g->id }}"
+                                    data-nama="{{ $g->nama_gedung }}"
+                                    data-kategori="{{ $katLabel }}"
+                                    data-tarif="{{ (int) ($g->tarif_sewa ?? 0) }}">
+                                {{ $g->nama_gedung }} ({{ $katLabel }} - Rp {{ number_format($g->tarif_sewa ?? 0, 0, ',', '.') }}/hari)
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Perioditas Sewa</label>
+                    <input type="text" class="form-input" name="perioditas_sewa" value="Per Hari" placeholder="Per Hari">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Tanggal Mulai Sewa <span style="color:#e63946">*</span></label>
+                    <input type="date" class="form-input" name="tanggal_pinjam" id="createTglPinjam" value="{{ now()->format('Y-m-d') }}" required onchange="recalcCreateTotal()">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Tanggal Selesai Sewa <span style="color:#e63946">*</span></label>
+                    <input type="date" class="form-input" name="tanggal_kembali" id="createTglKembali" value="{{ now()->format('Y-m-d') }}" required onchange="recalcCreateTotal()">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Biaya Sewa (Rp) <span style="color:#e63946">*</span></label>
+                    <input type="number" class="form-input" name="total_pembayaran" id="createTotalBayar" required min="0" value="0">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Status Pembayaran</label>
+                    <select class="form-input" name="status_pembayaran">
+                        <option value="belum_lunas">Belum Lunas</option>
+                        <option value="lunas">Lunas</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Peruntukan Sewa (Poin D) <span style="color:#e63946">*</span></label>
+                <textarea class="form-input" name="tujuan_penggunaan" rows="2" required placeholder="Contoh: Pelaksanaan Kegiatan Monitoring dan Evaluasi ... Tahun 2026"></textarea>
+            </div>
+
+            <div class="form-group">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <label class="form-label" style="margin-bottom:0;">Jenis & Jumlah BMN yang Disewakan (Tabel A) <span style="color:#e63946">*</span></label>
+                    <button type="button" onclick="addBmnRow('createItemsSewaBody')" style="padding:5px 12px; border-radius:8px; border:1px solid var(--primary); background:var(--primary-light); color:var(--primary); font-size:12px; font-weight:600; cursor:pointer;">+ Tambah Baris</button>
+                </div>
+                <table style="width:100%; border-collapse:collapse; min-width:unset;">
+                    <thead>
+                        <tr>
+                            <th style="width:36px; padding:8px;">No</th>
+                            <th style="padding:8px;">Jenis BMN</th>
+                            <th style="width:110px; padding:8px;">Jumlah BMN</th>
+                            <th style="padding:8px;">Keterangan</th>
+                            <th style="width:46px; padding:8px;"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="createItemsSewaBody"></tbody>
+                </table>
+            </div>
+
+            <div class="form-group" style="background:#f8fafc; border:1px solid var(--border); padding:10px 14px; border-radius:10px;">
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; font-weight:600;">
+                    <input type="checkbox" name="teruskan_kasubag" value="1" checked>
+                    <span>Langsung teruskan ke Kasubag untuk persetujuan (TTD Kepala BPMP otomatis terpasang setelah disetujui Kasubag)</span>
+                </label>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn-cancel" onclick="closeModal('createSuratModal')">Batal</button>
+                <button type="submit" class="btn-primary">💾 Simpan Surat Perjanjian</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ✅ MODAL KELOLA / UNDUH SURAT PERJANJIAN SEWA -->
+<div class="modal-overlay" id="suratPerjanjianModal">
+    <div class="modal modal-xl">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <h3 class="modal-title" style="margin-bottom:0;">📑 Kelola Surat Perjanjian Sewa</h3>
+            <button type="button" onclick="closeModal('suratPerjanjianModal')" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--text-secondary);">&times;</button>
+        </div>
+
+        <div id="suratApprovalBanner" style="padding:10px 14px; border-radius:10px; font-size:12.5px; font-weight:600; margin-bottom:16px;"></div>
+
+        <form id="suratPerjanjianForm">
+            <input type="hidden" id="suratPeminjamanId">
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Nomor Surat</label>
+                    <input type="text" class="form-input" id="suratNomor" name="nomor_surat" placeholder="Kosongkan untuk nomor /C7.30/LK.01.02/{{ now()->year }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Tanggal Surat</label>
+                    <input type="date" class="form-input" id="suratTanggal" name="tanggal_surat">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Jabatan PIHAK KEDUA <span style="color:#e63946">*</span></label>
+                    <input type="text" class="form-input" id="suratJabatanPihakKedua" name="jabatan_pihak_kedua" required placeholder="Contoh: Ketua Tim / Kepala Bidang">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Perioditas Sewa</label>
+                    <input type="text" class="form-input" id="suratPerioditas" name="perioditas_sewa" value="Per Hari">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Tanggal Mulai Sewa <span style="color:#e63946">*</span></label>
+                    <input type="date" class="form-input" id="suratTglPinjam" name="tanggal_pinjam" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Tanggal Selesai Sewa <span style="color:#e63946">*</span></label>
+                    <input type="date" class="form-input" id="suratTglKembali" name="tanggal_kembali" required>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Biaya Sewa (Rp) <span style="color:#e63946">*</span></label>
+                <input type="number" class="form-input" id="suratTotalBayar" name="total_pembayaran" required min="0">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Peruntukan Sewa (Poin D) <span style="color:#e63946">*</span></label>
+                <textarea class="form-input" id="suratTujuan" name="tujuan_penggunaan" rows="2" required></textarea>
+            </div>
+
+            <div class="form-group">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <label class="form-label" style="margin-bottom:0;">Jenis & Jumlah BMN yang Disewakan (Tabel A) <span style="color:#e63946">*</span></label>
+                    <button type="button" onclick="addBmnRow('editItemsSewaBody')" style="padding:5px 12px; border-radius:8px; border:1px solid var(--primary); background:var(--primary-light); color:var(--primary); font-size:12px; font-weight:600; cursor:pointer;">+ Tambah Baris</button>
+                </div>
+                <table style="width:100%; border-collapse:collapse; min-width:unset;">
+                    <thead>
+                        <tr>
+                            <th style="width:36px; padding:8px;">No</th>
+                            <th style="padding:8px;">Jenis BMN</th>
+                            <th style="width:110px; padding:8px;">Jumlah BMN</th>
+                            <th style="padding:8px;">Keterangan</th>
+                            <th style="width:46px; padding:8px;"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="editItemsSewaBody"></tbody>
+                </table>
+            </div>
+
+            <div class="modal-footer" style="flex-wrap: wrap;">
+                <button type="button" class="btn-cancel" onclick="closeModal('suratPerjanjianModal')">Tutup</button>
+                <button type="submit" class="btn-primary" style="background: var(--primary);">💾 Simpan Data Surat</button>
+                <button type="button" class="btn-primary" style="background: #0ea5e9;" onclick="saveAndOpenSuratPdf('preview')">👁️ Preview PDF</button>
+                <button type="button" class="btn-primary" style="background: #10b981;" onclick="saveAndOpenSuratPdf('download')">⬇️ Unduh PDF</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
@@ -559,7 +794,7 @@ document.addEventListener('DOMContentLoaded', function() {
         
         const url = new URL(window.location);
         if (status !== 'semua') {
-            url.searchParams.set('status', status === 'menunggu' ? 'pending' : status);
+            url.searchParams.set('status', status);
         } else {
             url.searchParams.delete('status');
         }
@@ -722,10 +957,201 @@ document.addEventListener('DOMContentLoaded', function() {
     // ✅ BUKA MODAL UPLOAD SURAT
     window.openUploadModal = function(id) {
         const form = document.getElementById('uploadForm');
-        // Sesuaikan route action dengan struktur route web.php Anda
         form.action = `/adminsarpras/peminjaman-gedung/${id}/upload-surat`; 
         document.getElementById('uploadModal').classList.add('open');
     }
+
+    // ✅ HELPER MULTI-BARIS BMN UNTUK TABEL A SURAT PERJANJIAN SEWA
+    function reindexBmnRows(tbodyId) {
+        const tbody = document.getElementById(tbodyId);
+        if (!tbody) return;
+        const rows = tbody.querySelectorAll('tr');
+        rows.forEach((tr, idx) => {
+            tr.querySelector('.bmn-no').textContent = idx + 1;
+            tr.querySelector('.bmn-jenis').name = `items_sewa[${idx}][jenis_bmn]`;
+            tr.querySelector('.bmn-jumlah').name = `items_sewa[${idx}][jumlah_bmn]`;
+            tr.querySelector('.bmn-ket').name = `items_sewa[${idx}][keterangan]`;
+            const delBtn = tr.querySelector('.bmn-del');
+            if (delBtn) {
+                delBtn.disabled = rows.length <= 1;
+                delBtn.style.opacity = rows.length <= 1 ? '0.4' : '1';
+            }
+        });
+    }
+
+    window.addBmnRow = function(tbodyId, rowData = {}) {
+        const tbody = document.getElementById(tbodyId);
+        if (!tbody) return;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td class="bmn-no" style="text-align:center; padding:6px 4px; font-weight:600;"></td>
+            <td style="padding:6px 4px;"><input type="text" class="form-input bmn-jenis" required placeholder="Contoh: Ruang Kelas" value="${escapeAttr(rowData.jenis_bmn || '')}"></td>
+            <td style="padding:6px 4px;"><input type="number" class="form-input bmn-jumlah" required min="1" value="${parseInt(rowData.jumlah_bmn || 1, 10) || 1}"></td>
+            <td style="padding:6px 4px;"><input type="text" class="form-input bmn-ket" required placeholder="Contoh: Aula Kelas Tilango" value="${escapeAttr(rowData.keterangan || '')}"></td>
+            <td style="text-align:center; padding:6px 4px;">
+                <button type="button" class="bmn-del" style="width:28px;height:28px;border-radius:6px;border:none;background:#fee2e2;color:#dc2626;cursor:pointer;font-weight:700;" title="Hapus baris">&times;</button>
+            </td>
+        `;
+        tr.querySelector('.bmn-del').addEventListener('click', () => {
+            if (tbody.querySelectorAll('tr').length > 1) {
+                tr.remove();
+                reindexBmnRows(tbodyId);
+            }
+        });
+        tbody.appendChild(tr);
+        reindexBmnRows(tbodyId);
+    };
+
+    function escapeAttr(val) {
+        return String(val ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    window.openCreateSuratModal = function() {
+        const tbody = document.getElementById('createItemsSewaBody');
+        tbody.innerHTML = '';
+        addBmnRow('createItemsSewaBody', { jenis_bmn: '', jumlah_bmn: 1, keterangan: '' });
+        document.getElementById('createSuratModal').classList.add('open');
+    };
+
+    window.onCreateGedungChange = function(sel) {
+        const opt = sel.options[sel.selectedIndex];
+        const tbody = document.getElementById('createItemsSewaBody');
+        const firstRow = tbody.querySelector('tr');
+        if (opt && opt.value && firstRow) {
+            firstRow.querySelector('.bmn-jenis').value = opt.dataset.kategori || '';
+            firstRow.querySelector('.bmn-ket').value = opt.dataset.nama || '';
+        }
+        recalcCreateTotal();
+    };
+
+    window.recalcCreateTotal = function() {
+        const sel = document.getElementById('createGedungId');
+        const opt = sel?.options[sel.selectedIndex];
+        const tarif = parseFloat(opt?.dataset?.tarif || 0);
+        if (!opt || !opt.value || tarif <= 0) return;
+
+        const t1 = document.getElementById('createTglPinjam').value;
+        const t2 = document.getElementById('createTglKembali').value;
+        let days = 1;
+        if (t1 && t2) {
+            const diff = Math.round((new Date(t2) - new Date(t1)) / 86400000);
+            days = diff >= 0 ? diff + 1 : 1;
+        }
+        document.getElementById('createTotalBayar').value = Math.round(tarif * days);
+    };
+
+    window.openSuratModal = function(btnElement) {
+        const item = JSON.parse(btnElement.getAttribute('data-item'));
+        const itemsSewa = JSON.parse(btnElement.getAttribute('data-items-sewa') || '[]');
+
+        document.getElementById('suratPeminjamanId').value = item.id;
+        document.getElementById('suratNomor').value = item.nomor_surat || '';
+        document.getElementById('suratTanggal').value = item.tanggal_surat ? item.tanggal_surat.substring(0, 10) : '{{ now()->format("Y-m-d") }}';
+        document.getElementById('suratJabatanPihakKedua').value = item.jabatan_pihak_kedua || '';
+        document.getElementById('suratPerioditas').value = item.perioditas_sewa || 'Per Hari';
+        document.getElementById('suratTglPinjam').value = item.tanggal_pinjam ? item.tanggal_pinjam.substring(0, 10) : '';
+        document.getElementById('suratTglKembali').value = item.tanggal_kembali ? item.tanggal_kembali.substring(0, 10) : '';
+        document.getElementById('suratTotalBayar').value = Math.floor(item.total_pembayaran || 0);
+        document.getElementById('suratTujuan').value = item.tujuan_penggunaan || '';
+
+        const banner = document.getElementById('suratApprovalBanner');
+        const approved = ['disetujui_kasubag', 'disetujui', 'selesai', 'dipinjam'].includes(item.status);
+        if (approved) {
+            banner.style.background = '#ecfdf5';
+            banner.style.color = '#065f46';
+            banner.style.border = '1px solid #a7f3d0';
+            banner.textContent = '✓ Sudah disetujui Kasubag — Tanda tangan digital Kepala BPMP otomatis terpasang di PDF Surat Perjanjian Sewa.';
+        } else {
+            banner.style.background = '#fffbeb';
+            banner.style.color = '#92400e';
+            banner.style.border = '1px solid #fde68a';
+            banner.textContent = '⏳ Belum disetujui Kasubag — Pratinjau PDF draft belum menampilkan tanda tangan digital Kepala BPMP.';
+        }
+
+        const tbody = document.getElementById('editItemsSewaBody');
+        tbody.innerHTML = '';
+        if (Array.isArray(itemsSewa) && itemsSewa.length > 0) {
+            itemsSewa.forEach(row => addBmnRow('editItemsSewaBody', row));
+        } else {
+            addBmnRow('editItemsSewaBody', { jenis_bmn: '', jumlah_bmn: 1, keterangan: '' });
+        }
+
+        document.getElementById('suratPerjanjianModal').classList.add('open');
+    };
+
+    function collectSuratPayload() {
+        const rows = [];
+        document.querySelectorAll('#editItemsSewaBody tr').forEach(tr => {
+            rows.push({
+                jenis_bmn: tr.querySelector('.bmn-jenis').value.trim(),
+                jumlah_bmn: parseInt(tr.querySelector('.bmn-jumlah').value, 10) || 1,
+                keterangan: tr.querySelector('.bmn-ket').value.trim(),
+            });
+        });
+
+        return {
+            nomor_surat: document.getElementById('suratNomor').value,
+            tanggal_surat: document.getElementById('suratTanggal').value,
+            jabatan_pihak_kedua: document.getElementById('suratJabatanPihakKedua').value,
+            perioditas_sewa: document.getElementById('suratPerioditas').value,
+            tanggal_pinjam: document.getElementById('suratTglPinjam').value,
+            tanggal_kembali: document.getElementById('suratTglKembali').value,
+            total_pembayaran: document.getElementById('suratTotalBayar').value,
+            tujuan_penggunaan: document.getElementById('suratTujuan').value,
+            items_sewa: rows,
+        };
+    }
+
+    async function persistSuratData(id) {
+        const payload = collectSuratPayload();
+        const res = await fetch(`/adminsarpras/peminjaman-gedung/${id}/surat-perjanjian`, {
+            method: 'PUT',
+            headers: {
+                'X-CSRF-TOKEN': token,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+            },
+            body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            const firstErr = data?.errors ? Object.values(data.errors)[0][0] : (data?.message || 'Gagal menyimpan data surat!');
+            throw new Error(firstErr);
+        }
+        return data;
+    }
+
+    document.getElementById('suratPerjanjianForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const id = document.getElementById('suratPeminjamanId').value;
+        try {
+            await persistSuratData(id);
+            location.reload();
+        } catch (err) {
+            alert(err.message || 'Gagal menyimpan data surat.');
+        }
+    });
+
+    window.saveAndOpenSuratPdf = async function(mode) {
+        const form = document.getElementById('suratPerjanjianForm');
+        if (!form.reportValidity()) return;
+        const id = document.getElementById('suratPeminjamanId').value;
+        try {
+            await persistSuratData(id);
+            const tgl = document.getElementById('suratTanggal').value;
+            const qs = new URLSearchParams();
+            if (tgl) qs.set('tanggal_surat', tgl);
+            if (mode === 'preview') qs.set('mode', 'preview');
+            const targetUrl = `/adminsarpras/peminjaman-gedung/${id}/generate-surat?${qs.toString()}`;
+            window.open(targetUrl, '_blank');
+        } catch (err) {
+            alert(err.message || 'Gagal menyimpan data surat.');
+        }
+    };
 });
 </script>
 </body>

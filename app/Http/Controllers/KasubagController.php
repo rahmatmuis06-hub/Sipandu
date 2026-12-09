@@ -23,6 +23,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use App\Services\PersediaanBatchService;
+use App\Services\SuratPerjanjianSewaService;
 
 class KasubagController extends Controller
 {
@@ -156,7 +157,7 @@ class KasubagController extends Controller
 
     public function persetujuanPeminjamanGedung(Request $request)
     {
-        $query = PeminjamanGedung::with(['user', 'reviewer'])
+        $query = PeminjamanGedung::with(['user', 'reviewer', 'gedung'])
             ->whereIn('status', ['diteruskan_kasubag', 'disetujui_kasubag'])
             ->orderBy('diteruskan_ke_kasubag_date', 'desc');
 
@@ -190,6 +191,7 @@ class KasubagController extends Controller
                 'status' => 'disetujui_kasubag',
                 'approved_by_kasubag_id' => auth()->id(),
                 'approved_by_kasubag_date' => now(),
+                'tanggal_approval' => now(),
                 'komentar' => $request->komentar
             ]);
 
@@ -244,6 +246,18 @@ class KasubagController extends Controller
             pathinfo($originalName, PATHINFO_EXTENSION);
 
         return response()->download($filePath, $downloadName);
+    }
+
+    /**
+     * Pratinjau Surat Perjanjian Sewa (PDF) untuk diverifikasi / dilihat Kasubag.
+     */
+    public function previewSuratPerjanjianSewa(PeminjamanGedung $peminjaman)
+    {
+        $viewData = SuratPerjanjianSewaService::buildPdfViewData($peminjaman);
+        $pdf = Pdf::loadView('surat.peminjaman_gedung', $viewData)->setPaper('a4', 'portrait');
+        $filename = 'Surat_Perjanjian_Sewa_' . str_pad($peminjaman->id, 3, '0', STR_PAD_LEFT) . '.pdf';
+
+        return $pdf->stream($filename);
     }
 
     public function show(PeminjamanGedung $peminjaman)

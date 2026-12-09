@@ -13,11 +13,12 @@ class PeminjamanGedung extends Model
     protected $table = 'peminjaman_gedung';
     
     protected $fillable = [
-        'user_id', 'gedung_id', 'nama_lengkap', 'nip_nik', 'instansi_lembaga', 'kabupaten_kota',
+        'user_id', 'gedung_id', 'nama_lengkap', 'nip_nik', 'jabatan_pihak_kedua', 'instansi_lembaga', 'kabupaten_kota',
         'fasilitas', 'nama_fasilitas', 'tarif_per_hari',
         'tanggal_pinjam', 'tanggal_kembali', 'jam_mulai', 'jam_selesai', 
         'lama_peminjaman_hari','jumlah_peserta', 'total_pembayaran',
         'tujuan_penggunaan', 'surat_path', 'surat_perjanjian_path',
+        'nomor_surat', 'tanggal_surat', 'perioditas_sewa', 'items_sewa',
         'status', 'komentar','status_pembayaran', 'cara_pembayaran',
         'created_at', 'updated_at', 'reviewed_by_admin_id', 'tanggal_approval',
         'approved_by_kasubag_id', 'approved_by_kasubag_date', 'diteruskan_ke_kasubag_date'
@@ -26,15 +27,34 @@ class PeminjamanGedung extends Model
     protected $casts = [
     'tanggal_pinjam' => 'date',
     'tanggal_kembali' => 'date',
+    'tanggal_surat' => 'date',
     'jam_mulai' => 'datetime:H:i',
     'jam_selesai' => 'datetime:H:i',
     'tarif_per_hari' => 'decimal:2',
     'total_pembayaran' => 'decimal:2',
     'tanggal_approval' => 'datetime',
     'lama_peminjaman_hari' => 'integer',
+    'items_sewa' => 'array',
     'approved_by_kasubag_date' => 'datetime',
     'diteruskan_ke_kasubag_date' => 'datetime',
     ];
+
+    protected static function boot()
+    {
+        parent::boot();
+
+        static::saving(function ($model) {
+            foreach (['nomor_surat', 'tanggal_surat', 'jabatan_pihak_kedua', 'perioditas_sewa', 'items_sewa'] as $col) {
+                try {
+                    if (!\Illuminate\Support\Facades\Schema::hasColumn('peminjaman_gedung', $col)) {
+                        unset($model->{$col});
+                    }
+                } catch (\Throwable $e) {
+                    // Abaikan pemeriksaan skema jika koneksi tidak mengizinkan
+                }
+            }
+        });
+    }
 
     // Scope untuk riwayat user
     public function scopeRiwayatUser($query, $userId = null)

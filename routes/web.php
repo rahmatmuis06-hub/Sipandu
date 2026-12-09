@@ -131,6 +131,7 @@ Route::middleware('auth')->group(function () {
 
             // PEMINJAMAN GEDUNG
             Route::get('/peminjaman-gedung/{peminjaman}', [KasubagController::class, 'show'])->name('peminjaman-gedung.show');
+            Route::get('/peminjaman-gedung/{peminjaman}/surat-perjanjian', [KasubagController::class, 'previewSuratPerjanjianSewa'])->name('peminjaman-gedung.surat-perjanjian');
             Route::post('/peminjaman-gedung/{peminjaman}/approve', [KasubagController::class, 'approveByKasubag']);
             Route::post('/peminjaman-gedung/{peminjaman}/reject', [KasubagController::class, 'rejectByKasubag']);
             Route::get('/peminjaman-gedung/{peminjaman}/download', [KasubagController::class, 'downloadSurat']);
@@ -296,9 +297,12 @@ Route::middleware('auth')->group(function () {
             Route::delete('/data-kerusakan/{kerusakan}', [AdminSarprasController::class, 'destroyKerusakan'])->name('kerusakan.destroy');
 
             //ROUTE PERSETUJUAN PEMINJAMAN
+            Route::post('/peminjaman-gedung/store', [AdminSarprasController::class, 'storePeminjamanGedung'])->name('peminjaman.store');
             Route::post('/peminjaman/{peminjaman}/forward', [AdminSarprasController::class, 'forwardToKasubag'])->name('peminjaman.forward');
             Route::post('/peminjaman/{peminjaman}/reject', [AdminSarprasController::class, 'rejectByAdmin'])->name('peminjaman.reject');
             Route::get('/peminjaman-gedung/download', [AdminSarprasController::class, 'downloadLaporanPeminjaman'])->name('peminjaman.download');
+            Route::put('/peminjaman-gedung/{peminjaman}/surat-perjanjian', [AdminSarprasController::class, 'saveSuratPerjanjianData'])
+                ->name('peminjaman.save-surat');
             Route::get('/peminjaman-gedung/{peminjaman}/generate-surat', [AdminSarprasController::class, 'generateSuratPerjanjianSewa'])
                 ->name('peminjaman.generate-surat');
             Route::post('/peminjaman-gedung/{peminjaman}/upload-surat', [AdminSarprasController::class, 'uploadSuratPerjanjianSewa'])
