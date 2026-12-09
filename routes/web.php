@@ -141,11 +141,12 @@ Route::middleware('auth')->group(function () {
             Route::get('/peminjaman/{peminjaman}/surat/download', [KasubagController::class, 'downloadSurat'])->name('download-surat');
             Route::get('/kasubag/peminjaman-gedung/{peminjaman}', [KasubagController::class, 'show'])->name('kasubag.peminjaman-gedung.show');
 
-            // MONITORING KASUBAG (Persediaan, Barang / Aset Tetap, Kendaraan)
+            // MONITORING KASUBAG (Persediaan, Barang / Aset Tetap, Kendaraan, Gedung)
             Route::get('/monitoring-persediaan', [KasubagController::class, 'monitoringPersediaan'])->name('monitoring-persediaan');
             Route::get('/monitoring-persediaan/{id}/json', [KasubagController::class, 'detailMonitoringPersediaanJson'])->name('monitoring-persediaan.json');
             Route::get('/monitoring-aset-tetap', [KasubagController::class, 'monitoringAsetTetap'])->name('monitoring-aset-tetap');
             Route::get('/monitoring-kendaraan', [KasubagController::class, 'monitoringKendaraan'])->name('monitoring-kendaraan');
+            Route::get('/monitoring-peminjaman-gedung', [KasubagController::class, 'monitoringPeminjamanGedung'])->name('monitoring-peminjaman-gedung');
 
             // MONITORING & LAPORAN TRANSAKSI KELUAR
             Route::get('/transaksi-keluar', [KasubagController::class, 'transaksiKeluar'])->name('transaksi-keluar');

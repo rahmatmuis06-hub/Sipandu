@@ -349,11 +349,7 @@
             <td style="width: 50%; padding-left: 36px;">
                 <div>Gorontalo, {{ $tanggalSuratDisplay }}</div>
                 <div>PIHAK PERTAMA</div>
-                <div class="ttd-space">
-                    @if(!empty($isApproved) && !empty($ttdKepala))
-                        <img src="{{ $ttdKepala }}" alt="TTD Kepala BPMP">
-                    @endif
-                </div>
+                <div class="ttd-space"></div>
                 <div><strong>{{ $kepala->name ?? '........................................' }}</strong></div>
                 <div>NIP. {{ $kepala->nip ?? '........................................' }}</div>
             </td>

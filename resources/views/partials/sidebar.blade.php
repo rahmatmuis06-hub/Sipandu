@@ -406,11 +406,6 @@
                             'label' => 'Peminjaman Kendaraan',
                             'route' => 'kasubag.persetujuan-peminjaman-kendaraan',
                         ],
-                        [
-                            'href' => route('kasubag.persetujuan-peminjaman-gedung'),
-                            'label' => 'Peminjaman Gedung',
-                            'route' => 'kasubag.persetujuan-peminjaman-gedung',
-                        ],
                     ],
                 ],
                 // ✅ DROPDOWN MENU - MONITORING
@@ -433,6 +428,11 @@
                             'href' => route('kasubag.monitoring-kendaraan'),
                             'label' => 'Kendaraan',
                             'route' => 'kasubag.monitoring-kendaraan*',
+                        ],
+                        [
+                            'href' => route('kasubag.monitoring-peminjaman-gedung'),
+                            'label' => 'Peminjaman Gedung',
+                            'route' => 'kasubag.monitoring-peminjaman-gedung*',
                         ],
                     ],
                 ],

@@ -30,7 +30,7 @@ class SuratPerjanjianSewaTest extends TestCase
         $this->assertSame('2 (dua) hari', SuratPerjanjianSewaService::formatJangkaWaktu(2, 'Per Hari'));
     }
 
-    public function test_admin_sarpras_creates_surat_kasubag_approves_and_kepala_signature_auto_attaches(): void
+    public function test_admin_sarpras_creates_patent_surat_without_kasubag_approval_or_kepala_signature(): void
     {
         $kepala = User::factory()->create([
             'name'      => 'Rudi Syaifullah, S.Si, M.M',
@@ -62,7 +62,7 @@ class SuratPerjanjianSewaTest extends TestCase
             'kategori'      => 'kelas',
         ]);
 
-        // 1. Admin Sarpras membuat Surat Perjanjian Sewa manual (multi-baris BMN) dan teruskan ke Kasubag
+        // 1. Admin Sarpras membuat Surat Perjanjian Sewa manual tanpa perlu persetujuan Kasubag
         $storeRes = $this->actingAs($adminSarpras)->post(route('adminsarpras.peminjaman.store'), [
             'gedung_id'           => $gedung->id,
             'nomor_surat'         => '015/C7.30/LK.01.02/2024',
@@ -81,74 +81,63 @@ class SuratPerjanjianSewaTest extends TestCase
                 ['jenis_bmn' => 'Ruang Kelas', 'jumlah_bmn' => 1, 'keterangan' => 'Aula Kelas Tilango'],
                 ['jenis_bmn' => 'Asrama / Mess', 'jumlah_bmn' => 2, 'keterangan' => 'Wisma Cempaka'],
             ],
-            'teruskan_kasubag'    => '1',
         ]);
         $storeRes->assertRedirect(route('adminsarpras.daftar-peminjaman'));
 
         $peminjaman = PeminjamanGedung::firstOrFail();
-        $this->assertSame('diteruskan_kasubag', $peminjaman->status);
+        $this->assertSame('disetujui', $peminjaman->status);
         $this->assertSame(2, $peminjaman->lama_peminjaman_hari);
         $this->assertSame('Ketua Tim Pencegahan dan Pemberdayaan Masyarakat', $peminjaman->jabatan_pihak_kedua);
         $this->assertCount(2, $peminjaman->items_sewa);
 
-        // Halaman Admin Sarpras & Kasubag tampil baik dan memuat tombol baru serta tautan sidebar
+        // Halaman Admin Sarpras bebas dari status surat / checkbox teruskan_kasubag & banner persetujuan
         $adminPage = $this->actingAs($adminSarpras)->get(route('adminsarpras.daftar-peminjaman'));
         $adminPage->assertOk();
         $adminPage->assertSee('Peminjaman & Surat Sewa');
         $adminPage->assertSee('Laporan Peminjaman Gedung');
         $adminPage->assertSee('+ Buat Surat Perjanjian Sewa');
         $adminPage->assertSee('Surat Sewa');
+        $adminPage->assertDontSee('teruskan_kasubag', false);
+        $adminPage->assertDontSee('suratApprovalBanner', false);
+        $adminPage->assertDontSee('Teruskan ke Kasubag');
 
-        $kasubagPage = $this->actingAs($kasubag)->get(route('kasubag.persetujuan-peminjaman-gedung'));
+        // Halaman Kasubag berupa Monitoring Peminjaman Gedung (read-only tanpa tombol setuju/tolak)
+        $kasubagPage = $this->actingAs($kasubag)->get(route('kasubag.monitoring-peminjaman-gedung'));
         $kasubagPage->assertOk();
-        $kasubagPage->assertSee('Peminjaman Gedung');
-        $kasubagPage->assertSee(route('kasubag.persetujuan-peminjaman-gedung'), false);
-        $kasubagPage->assertSee('Preview Surat Sewa');
+        $kasubagPage->assertSee('Monitoring Peminjaman Gedung');
+        $kasubagPage->assertSee(route('kasubag.monitoring-peminjaman-gedung'), false);
+        $kasubagPage->assertSee('Surat Sewa');
         $kasubagPage->assertSee('Andi Isna Arifandi');
+        $kasubagPage->assertDontSee('persetujuan-peminjaman-gedung', false);
+        $kasubagPage->assertDontSee('Setujui Sekarang');
+        $kasubagPage->assertDontSee('Tolak Permintaan');
 
-        // 2. Sebelum disetujui Kasubag: PDF bisa dipratinjau, tetapi TTD digital Kepala BPMP BELUM terpasang
-        $beforeData = SuratPerjanjianSewaService::buildPdfViewData($peminjaman->fresh());
-        $this->assertFalse($beforeData['isApproved']);
-        $this->assertNull($beforeData['ttdKepala']);
+        // 2. PDF Surat Perjanjian Sewa memakai format paten DAN TIDAK menyematkan tanda tangan digital Kepala BPMP
+        $pdfData = SuratPerjanjianSewaService::buildPdfViewData($peminjaman->fresh());
+        $this->assertFalse($pdfData['isApproved']);
+        $this->assertNull($pdfData['ttdKepala']);
 
-        $htmlBefore = view('surat.peminjaman_gedung', $beforeData)->render();
-        $this->assertStringContainsString('SURAT PERJANJIAN SEWA', $htmlBefore);
-        $this->assertStringContainsString('015/C7.30/LK.01.02/2024', $htmlBefore);
-        $this->assertStringContainsString($kepala->name, $htmlBefore);
-        $this->assertStringContainsString($kepala->nip, $htmlBefore);
-        $this->assertStringContainsString('PIHAK PERTAMA', $htmlBefore);
-        $this->assertStringContainsString('PIHAK KEDUA', $htmlBefore);
-        $this->assertStringContainsString('Ketua Tim Pencegahan dan Pemberdayaan Masyarakat', $htmlBefore);
-        $this->assertStringContainsString('Wisma Cempaka', $htmlBefore);
-        $this->assertStringContainsString('Rp 1.000.000 (satu juta rupiah)', $htmlBefore);
-        $this->assertStringContainsString('9 s/d 10 Oktober 2024', $htmlBefore);
-        $this->assertStringContainsString('2 (dua) hari', $htmlBefore);
-        $this->assertStringNotContainsString(self::SAMPLE_PNG_BASE64, $htmlBefore);
+        $html = view('surat.peminjaman_gedung', $pdfData)->render();
+        $this->assertStringContainsString('SURAT PERJANJIAN SEWA', $html);
+        $this->assertStringContainsString('015/C7.30/LK.01.02/2024', $html);
+        $this->assertStringContainsString($kepala->name, $html);
+        $this->assertStringContainsString($kepala->nip, $html);
+        $this->assertStringContainsString('PIHAK PERTAMA', $html);
+        $this->assertStringContainsString('PIHAK KEDUA', $html);
+        $this->assertStringContainsString('Ketua Tim Pencegahan dan Pemberdayaan Masyarakat', $html);
+        $this->assertStringContainsString('Wisma Cempaka', $html);
+        $this->assertStringContainsString('Rp 1.000.000 (satu juta rupiah)', $html);
+        $this->assertStringContainsString('9 s/d 10 Oktober 2024', $html);
+        $this->assertStringContainsString('2 (dua) hari', $html);
+        $this->assertStringNotContainsString(self::SAMPLE_PNG_BASE64, $html);
 
         $kasubagPreviewPdf = $this->actingAs($kasubag)->get(route('kasubag.peminjaman-gedung.surat-perjanjian', $peminjaman->id));
         $kasubagPreviewPdf->assertOk();
         $this->assertStringContainsString('application/pdf', (string) $kasubagPreviewPdf->headers->get('content-type'));
 
-        // 3. Kasubag menyetujui peminjaman
-        $approveRes = $this->actingAs($kasubag)->postJson("/kasubag/peminjaman-gedung/{$peminjaman->id}/approve", [
-            'komentar' => 'Disetujui untuk diproses surat sewa',
-        ]);
-        $approveRes->assertOk()->assertJson(['success' => true]);
-
-        $peminjaman->refresh();
-        $this->assertSame('disetujui_kasubag', $peminjaman->status);
-
-        // 4. Setelah disetujui Kasubag: TTD digital Kepala BPMP OTOMATIS terpasang di Surat Perjanjian Sewa
-        $afterData = SuratPerjanjianSewaService::buildPdfViewData($peminjaman);
-        $this->assertTrue($afterData['isApproved']);
-        $this->assertSame(self::SAMPLE_PNG_BASE64, $afterData['ttdKepala']);
-
-        $htmlAfter = view('surat.peminjaman_gedung', $afterData)->render();
-        $this->assertStringContainsString(self::SAMPLE_PNG_BASE64, $htmlAfter);
-
-        $finalPdf = $this->actingAs($adminSarpras)->get(route('adminsarpras.peminjaman.generate-surat', $peminjaman->id));
-        $finalPdf->assertOk();
-        $this->assertStringContainsString('application/pdf', (string) $finalPdf->headers->get('content-type'));
+        $adminPdf = $this->actingAs($adminSarpras)->get(route('adminsarpras.peminjaman.generate-surat', $peminjaman->id));
+        $adminPdf->assertOk();
+        $this->assertStringContainsString('application/pdf', (string) $adminPdf->headers->get('content-type'));
     }
 
     public function test_admin_sarpras_can_complete_surat_data_for_ult_submission_and_pegawai_is_forbidden(): void

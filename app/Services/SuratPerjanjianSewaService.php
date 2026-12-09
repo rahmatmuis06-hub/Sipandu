@@ -272,11 +272,12 @@ class SuratPerjanjianSewaService
     }
 
     /**
-     * Menentukan apakah peminjaman sudah disetujui Kasubag sehingga TTD Kepala BPMP dipasang otomatis.
+     * TTD digital Kepala BPMP dinonaktifkan agar format Surat Perjanjian Sewa tetap paten
+     * menggunakan ruang tanda tangan basah (belum menyematkan tanda tangan Kepala secara otomatis).
      */
     public static function isApprovedForKepalaSignature(PeminjamanGedung $peminjaman): bool
     {
-        return in_array($peminjaman->status, ['disetujui_kasubag', 'disetujui', 'selesai', 'dipinjam'], true);
+        return false;
     }
 
     /**
@@ -306,15 +307,13 @@ class SuratPerjanjianSewaService
         $peminjaman->loadMissing(['gedung', 'user']);
 
         $kepala = self::resolveKepalaBpmp();
-        $isApproved = self::isApprovedForKepalaSignature($peminjaman);
-        $ttdKepala = $isApproved ? ($kepala?->signature_base64 ?: null) : null;
+        $isApproved = false;
+        $ttdKepala = null;
 
         $tglSurat = $overrideTanggalSurat
             ?? ($peminjaman->tanggal_surat
                 ? Carbon::parse($peminjaman->tanggal_surat)
-                : ($peminjaman->approved_by_kasubag_date
-                    ? Carbon::parse($peminjaman->approved_by_kasubag_date)
-                    : now()));
+                : now());
 
         $tahunSurat = $tglSurat->format('Y');
         $rawNomor = trim((string) ($peminjaman->nomor_surat ?? ''));

@@ -272,23 +272,6 @@
 </head>
 <body>
 @php
-$resolveStatusBadge = function (?string $status): array {
-    $badges = [
-        'disetujui'          => ['class' => 'status-disetujui', 'text' => 'Disetujui'],
-        'disetujui_kasubag'  => ['class' => 'status-disetujui', 'text' => 'Disetujui Kasubag'],
-        'selesai'            => ['class' => 'status-disetujui', 'text' => 'Selesai'],
-        'dipinjam'           => ['class' => 'status-disetujui', 'text' => 'Dipinjam'],
-        'pending'            => ['class' => 'status-pending', 'text' => 'Pending'],
-        'dalam_review'       => ['class' => 'status-pending', 'text' => 'Dalam Review'],
-        'diteruskan_kasubag' => ['class' => 'status-pending', 'text' => 'Diteruskan Kasubag'],
-        'ditolak'            => ['class' => 'status-ditolak', 'text' => 'Ditolak'],
-        'terlambat'          => ['class' => 'status-ditolak', 'text' => 'Terlambat'],
-        'dibatalkan'         => ['class' => 'status-ditolak', 'text' => 'Dibatalkan'],
-    ];
-
-    return $badges[$status] ?? ['class' => 'status-pending', 'text' => ucfirst(str_replace('_', ' ', $status ?? 'Pending'))];
-};
-
 $pageTitle = $pageTitle ?? 'Laporan Peminjaman Gedung';
 $filterAction = $filterAction ?? route('adminsarpras.laporan-peminjaman-gedung');
 $downloadAction = $downloadAction ?? route('adminsarpras.laporan.peminjaman.download');
@@ -340,15 +323,6 @@ $periodeLabel = $periodeLabel ?? 'Semua Periode';
           <input type="date" id="tanggal_akhir" name="tanggal_akhir" class="filter-input" value="{{ $activeFilters['tanggal_akhir'] ?? request('tanggal_akhir') }}">
         </div>
         <div class="filter-field">
-          <label for="filter_status">Status</label>
-          <select id="filter_status" name="status" class="filter-input">
-            <option value="">Semua Status</option>
-            <option value="menunggu" {{ ($activeFilters['status'] ?? request('status')) === 'menunggu' ? 'selected' : '' }}>Menunggu</option>
-            <option value="disetujui" {{ ($activeFilters['status'] ?? request('status')) === 'disetujui' ? 'selected' : '' }}>Disetujui / Selesai</option>
-            <option value="ditolak" {{ ($activeFilters['status'] ?? request('status')) === 'ditolak' ? 'selected' : '' }}>Ditolak</option>
-          </select>
-        </div>
-        <div class="filter-field">
           <label for="status_pembayaran">Pembayaran</label>
           <select id="status_pembayaran" name="status_pembayaran" class="filter-input">
             <option value="">Semua</option>
@@ -389,11 +363,11 @@ $periodeLabel = $periodeLabel ?? 'Semua Periode';
           <div class="stat-icon ic-green">
             <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>
           </div>
-          <span class="stat-label-sm">Disetujui / Aktif</span>
+          <span class="stat-label-sm">Pembayaran Lunas</span>
         </div>
-        <div class="stat-value" style="color:var(--green)">{{ $stats['disetujui'] ?? $stats['sedang_dipinjam'] }}</div>
-        <div class="stat-sub">{{ $stats['persentase_approval'] ?? 0 }}% dari total</div>
-        <div class="stat-trend trend-neu">— {{ $stats['sedang_dipinjam'] }} aktif</div>
+        <div class="stat-value" style="color:var(--green)">{{ $stats['lunas_count'] ?? 0 }}</div>
+        <div class="stat-sub">{{ $stats['persentase_lunas'] ?? 0 }}% dari {{ $stats['total_peminjaman'] }} transaksi</div>
+        <div class="stat-trend" style="color:var(--green)">Rp {{ number_format($stats['total_lunas'] ?? 0, 0, ',', '.') }}</div>
       </div>
 
       <div class="stat-card">
@@ -412,63 +386,59 @@ $periodeLabel = $periodeLabel ?? 'Semua Periode';
 
       <div class="stat-card">
         <div class="stat-header">
-          <div class="stat-icon ic-red">
+          <div class="stat-icon ic-orange">
             <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
           </div>
-          <span class="stat-label-sm">Terlambat</span>
+          <span class="stat-label-sm">Belum Lunas</span>
         </div>
-        <div class="stat-value" style="color:var(--red)">{{ $stats['terlambat'] }}</div>
-        <div class="stat-sub">Perlu tindakan</div>
-        <div class="stat-trend" style="color:var(--green)">
-          ✓ {{ max(0, ($stats['total_peminjaman'] ?? 0) - ($stats['terlambat'] ?? 0)) }} tepat waktu
+        <div class="stat-value" style="color:var(--amber)">{{ $stats['belum_lunas_count'] ?? 0 }}</div>
+        <div class="stat-sub">Menunggu pelunasan</div>
+        <div class="stat-trend" style="color:var(--amber)">
+          Rp {{ number_format($stats['total_belum_lunas'] ?? 0, 0, ',', '.') }}
         </div>
       </div>
     </div>
 
-    <!-- STATUS BULAN INI - DYNAMIC -->
+    <!-- REKAP BULAN INI - DYNAMIC -->
     <div class="stats-grid-3">
       <div class="stat-card" style="background:linear-gradient(135deg,#EFF6FF,#F5F8FF)">
         <div class="stat-header">
           <div class="stat-icon ic-blue">
             <svg viewBox="0 0 24 24"><path d="M17 12h-5v5h5v-5zM16 1v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-1V1h-2zm3 18H5V8h14v11z"/></svg>
           </div>
-          <span class="stat-label-sm">Status Peminjaman Bulan Ini</span>
+          <span class="stat-label-sm">Rekap Peminjaman Bulan Ini</span>
         </div>
         <div style="font-size:22px;font-weight:800;color:var(--blue);margin-bottom:12px">
           {{ $statusBulanIni['total'] ?? 0 }} 
           <span style="font-size:14px;color:var(--muted);font-weight:500">transaksi</span>
         </div>
-        <div style="display:flex;gap:14px">
+        <div style="display:flex;gap:18px">
           <div style="text-align:center">
-            <div style="font-size:20px;font-weight:800;color:var(--green)">{{ $statusBulanIni['disetujui'] ?? 0 }}</div>
-            <div style="font-size:11px;color:#64748B">Disetujui</div>
+            <div style="font-size:20px;font-weight:800;color:var(--green)">{{ $statusBulanIni['lunas'] ?? 0 }}</div>
+            <div style="font-size:11px;color:#64748B">Lunas</div>
           </div>
           <div style="text-align:center">
-            <div style="font-size:20px;font-weight:800;color:var(--amber)">{{ $statusBulanIni['pending'] ?? 0 }}</div>
-            <div style="font-size:11px;color:#64748B">Pending</div>
-          </div>
-          <div style="text-align:center">
-            <div style="font-size:20px;font-weight:800;color:var(--red)">{{ $statusBulanIni['ditolak'] ?? 0 }}</div>
-            <div style="font-size:11px;color:#64748B">Ditolak</div>
+            <div style="font-size:20px;font-weight:800;color:var(--amber)">{{ $statusBulanIni['belum_lunas'] ?? 0 }}</div>
+            <div style="font-size:11px;color:#64748B">Belum Lunas</div>
           </div>
         </div>
       </div>
 
-      <!-- Tingkat Persetujuan -->
+      <!-- Tingkat Pelunasan -->
       <div class="stat-card" style="background:linear-gradient(135deg,#ECFDF5,#F5FFF9)">
         <div class="stat-header">
           <div class="stat-icon ic-teal"><!-- svg --></div>
-          <span class="stat-label-sm">Tingkat Persetujuan</span>
+          <span class="stat-label-sm">Tingkat Pelunasan</span>
         </div>
         <div style="font-size:22px;font-weight:800;color:var(--teal);margin-bottom:8px">
-          {{ $stats['persentase_approval'] ?? 0 }}% 
-          <span style="font-size:13px;color:var(--muted);font-weight:500">disetujui</span>
+          {{ $stats['persentase_lunas'] ?? 0 }}% 
+          <span style="font-size:13px;color:var(--muted);font-weight:500">lunas</span>
         </div>
         <div class="progress-bar">
-          <div class="progress-fill" style="background:var(--teal);width:{{ $stats['persentase_approval'] ?? 0 }}%"></div>
+          <div class="progress-fill" style="background:var(--teal);width:{{ $stats['persentase_lunas'] ?? 0 }}%"></div>
         </div>
         <div style="font-size:11.5px;color:#64748B;margin-top:8px">
-          {{ $stats['disetujui'] }} dari {{ $stats['total_peminjaman'] }} peminjaman
+          {{ $stats['lunas_count'] ?? 0 }} dari {{ ($stats['lunas_count'] ?? 0) + ($stats['belum_lunas_count'] ?? 0) }} transaksi aktif
         </div>
       </div>
 
@@ -486,44 +456,36 @@ $periodeLabel = $periodeLabel ?? 'Semua Periode';
     </div>
   </div>
 
-    <!-- DONUT CHART - FULL DYNAMIC -->
+    <!-- DONUT CHART - DISTRIBUSI PEMBAYARAN -->
     <div style="margin-bottom: 20px; max-width: 420px;">
       <div class="chart-card">
-        <div class="chart-title">Distribusi Status</div>
-        <div class="chart-sub">Komposisi keseluruhan ({{ $donutData['total'] ?? 0 }} total)</div>
+        <div class="chart-title">Distribusi Pembayaran</div>
+        <div class="chart-sub">Komposisi pembayaran ({{ $donutData['active_total'] ?? ($donutData['total'] ?? 0) }} transaksi aktif)</div>
         
         <!-- SVG Donut dengan data real -->
         <svg class="donut-svg" viewBox="0 0 150 150">
           <!-- Background circle -->
           <circle cx="75" cy="75" r="55" fill="none" stroke="#F1F5F9" stroke-width="26"/>
           
-          <!-- Disetujui (hijau) - mulai dari 0° -->
-          @if($donutData['disetujui_pct'] ?? 0 > 0)
+          <!-- Lunas (hijau) - mulai dari 0° -->
+          @if(($donutData['lunas_pct'] ?? 0) > 0)
           <circle cx="75" cy="75" r="55" fill="none" stroke="#10B981" stroke-width="26" 
-            stroke-dasharray="{{ ($donutData['disetujui_pct'] ?? 0) * 3.6 }} {{ 360 - (($donutData['disetujui_pct'] ?? 0) * 3.6) }}" 
+            stroke-dasharray="{{ ($donutData['lunas_pct'] ?? 0) * 3.6 }} {{ 360 - (($donutData['lunas_pct'] ?? 0) * 3.6) }}" 
             stroke-linecap="round"/>
           @endif
           
-          <!-- Pending (kuning) - mulai setelah hijau -->
-          @php $startPending = ($donutData['disetujui_pct'] ?? 0) * 3.6; @endphp
-          @if($donutData['pending_pct'] ?? 0 > 0)
+          <!-- Belum Lunas (kuning) - mulai setelah hijau -->
+          @php $startBelum = ($donutData['lunas_pct'] ?? 0) * 3.6; @endphp
+          @if(($donutData['belum_lunas_pct'] ?? 0) > 0)
           <circle cx="75" cy="75" r="55" fill="none" stroke="#F59E0B" stroke-width="26" 
-            stroke-dasharray="{{ ($donutData['pending_pct'] ?? 0) * 3.6 }} {{ 360 - (($donutData['pending_pct'] ?? 0) * 3.6) }}" 
-            stroke-dashoffset="-{{ $startPending }}" stroke-linecap="round"/>
-          @endif
-          
-          <!-- Ditolak (merah) - mulai setelah hijau + kuning -->
-          @php $startDitolak = $startPending + (($donutData['pending_pct'] ?? 0) * 3.6); @endphp
-          @if($donutData['ditolak_pct'] ?? 0 > 0)
-          <circle cx="75" cy="75" r="55" fill="none" stroke="#EF4444" stroke-width="26" 
-            stroke-dasharray="{{ ($donutData['ditolak_pct'] ?? 0) * 3.6 }} {{ 360 - (($donutData['ditolak_pct'] ?? 0) * 3.6) }}" 
-            stroke-dashoffset="-{{ $startDitolak }}" stroke-linecap="round"/>
+            stroke-dasharray="{{ ($donutData['belum_lunas_pct'] ?? 0) * 3.6 }} {{ 360 - (($donutData['belum_lunas_pct'] ?? 0) * 3.6) }}" 
+            stroke-dashoffset="-{{ $startBelum }}" stroke-linecap="round"/>
           @endif
           
           <!-- Center text -->
           <text x="75" y="71" text-anchor="middle" dominant-baseline="middle" 
                 font-size="20" font-weight="800" fill="#1E293B" font-family="Plus Jakarta Sans">
-            {{ $donutData['total'] ?? 0 }}
+            {{ $donutData['active_total'] ?? ($donutData['total'] ?? 0) }}
           </text>
           <text x="75" y="87" text-anchor="middle" font-size="10" fill="#94A3B8" 
                 font-family="Plus Jakarta Sans">transaksi</text>
@@ -533,29 +495,20 @@ $periodeLabel = $periodeLabel ?? 'Semua Periode';
         <div class="donut-labels">
           <div class="donut-row">
             <div class="donut-name">
-              <div class="donut-dot" style="background:#10B981"></div>Disetujui
+              <div class="donut-dot" style="background:#10B981"></div>Lunas
             </div>
             <div class="donut-pct" style="color:#10B981">
-              {{ $donutData['disetujui'] ?? 0 }} 
-              <span style="color:var(--muted);font-weight:400;font-size:11px">({{ $donutData['disetujui_pct'] ?? 0 }}%)</span>
+              {{ $donutData['lunas'] ?? 0 }} 
+              <span style="color:var(--muted);font-weight:400;font-size:11px">({{ $donutData['lunas_pct'] ?? 0 }}%)</span>
             </div>
           </div>
           <div class="donut-row">
             <div class="donut-name">
-              <div class="donut-dot" style="background:#F59E0B"></div>Pending
+              <div class="donut-dot" style="background:#F59E0B"></div>Belum Lunas
             </div>
             <div class="donut-pct" style="color:#F59E0B">
-              {{ $donutData['pending'] ?? 0 }} 
-              <span style="color:var(--muted);font-weight:400;font-size:11px">({{ $donutData['pending_pct'] ?? 0 }}%)</span>
-            </div>
-          </div>
-          <div class="donut-row">
-            <div class="donut-name">
-              <div class="donut-dot" style="background:#EF4444"></div>Ditolak
-            </div>
-            <div class="donut-pct" style="color:#EF4444">
-              {{ $donutData['ditolak'] ?? 0 }} 
-              <span style="color:var(--muted);font-weight:400;font-size:11px">({{ $donutData['ditolak_pct'] ?? 0 }}%)</span>
+              {{ $donutData['belum_lunas'] ?? 0 }} 
+              <span style="color:var(--muted);font-weight:400;font-size:11px">({{ $donutData['belum_lunas_pct'] ?? 0 }}%)</span>
             </div>
           </div>
         </div>
@@ -572,7 +525,6 @@ $periodeLabel = $periodeLabel ?? 'Semua Periode';
               <th>Pemohon</th>
               <th>Gedung</th>
               <th>Tanggal Pinjam</th>
-              <th>Status</th>
               <th>Status Bayar</th>
               <th>Total Bayar</th>
               <th>Aksi</th>
@@ -587,12 +539,6 @@ $periodeLabel = $periodeLabel ?? 'Semua Periode';
               <td>
                 <strong>{{ $item->tanggal_pinjam->locale('id')->isoFormat('D MMM') }} - {{ ($item->tanggal_kembali ?? $item->tanggal_pinjam)->locale('id')->isoFormat('D MMM Y') }}</strong><br>
                 <small>{{ $item->jam_mulai ? \Carbon\Carbon::parse($item->jam_mulai)->format('H:i') : '08:00' }} - {{ $item->jam_selesai ? \Carbon\Carbon::parse($item->jam_selesai)->format('H:i') : '17:00' }}</small>
-              </td>
-              <td>
-                @php
-                  $statusBadge = $resolveStatusBadge($item->status);
-                @endphp
-                <span class="status-badge {{ $statusBadge['class'] }}">{{ $statusBadge['text'] }}</span>
               </td>
               <td>
                 @if($item->status_pembayaran === 'lunas')
@@ -626,7 +572,7 @@ $periodeLabel = $periodeLabel ?? 'Semua Periode';
             </tr>
             @empty
             <tr>
-              <td colspan="8" style="text-align:center; padding:32px; color:var(--muted);">Belum ada data peminjaman gedung pada rentang tanggal ini</td>
+              <td colspan="7" style="text-align:center; padding:32px; color:var(--muted);">Belum ada data peminjaman gedung pada rentang tanggal ini</td>
             </tr>
             @endforelse
           </tbody>

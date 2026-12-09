@@ -11,6 +11,7 @@ class LaporanPeminjamanGedungService
 {
     public const APPROVED_STATUSES = ['disetujui', 'disetujui_kasubag', 'dipinjam', 'selesai'];
     public const WAITING_STATUSES = ['pending', 'dalam_review', 'diteruskan_kasubag'];
+    public const EXCLUDED_REVENUE_STATUSES = ['ditolak', 'dibatalkan'];
 
     /**
      * Normalisasi parameter filter rentang tanggal, status, status pembayaran, dan pencarian.
@@ -121,10 +122,15 @@ class LaporanPeminjamanGedungService
         $sedangDipinjamCount = $allRows->whereIn('status', ['disetujui', 'disetujui_kasubag', 'dipinjam'])->count();
         $terlambatCount = $allRows->where('status', 'terlambat')->count();
 
-        $approvedRows = $allRows->whereIn('status', self::APPROVED_STATUSES);
-        $totalPendapatan = (float) $approvedRows->sum('total_pembayaran');
-        $totalLunas = (float) $approvedRows->where('status_pembayaran', 'lunas')->sum('total_pembayaran');
-        $totalBelumLunas = (float) $approvedRows->where('status_pembayaran', '!=', 'lunas')->sum('total_pembayaran');
+        $activeRows = $allRows->reject(fn($r) => in_array($r->status, self::EXCLUDED_REVENUE_STATUSES, true));
+        $activeCount = $activeRows->count();
+        $lunasCount = $activeRows->where('status_pembayaran', 'lunas')->count();
+        $belumLunasCount = $activeRows->where('status_pembayaran', '!=', 'lunas')->count();
+        $persentaseLunas = $activeCount > 0 ? (int) round(($lunasCount / $activeCount) * 100) : 0;
+
+        $totalPendapatan = (float) $activeRows->sum('total_pembayaran');
+        $totalLunas = (float) $activeRows->where('status_pembayaran', 'lunas')->sum('total_pembayaran');
+        $totalBelumLunas = (float) $activeRows->where('status_pembayaran', '!=', 'lunas')->sum('total_pembayaran');
 
         $stats = [
             'total_peminjaman'    => $totalPeminjaman,
@@ -133,6 +139,9 @@ class LaporanPeminjamanGedungService
             'disetujui'           => $disetujuiCount,
             'pending'             => $pendingCount,
             'ditolak'             => $ditolakCount,
+            'lunas_count'         => $lunasCount,
+            'belum_lunas_count'   => $belumLunasCount,
+            'persentase_lunas'    => $persentaseLunas,
             'total_pembayaran'    => (float) $allRows->sum('total_pembayaran'),
             'total_pendapatan'    => $totalPendapatan,
             'total_lunas'         => $totalLunas,
@@ -142,22 +151,29 @@ class LaporanPeminjamanGedungService
         ];
 
         $donutData = [
-            'total'         => $totalPeminjaman,
-            'disetujui'     => $disetujuiCount,
-            'pending'       => $pendingCount,
-            'ditolak'       => $ditolakCount,
-            'disetujui_pct' => $totalPeminjaman > 0 ? (int) round(($disetujuiCount / $totalPeminjaman) * 100) : 0,
-            'pending_pct'   => $totalPeminjaman > 0 ? (int) round(($pendingCount / $totalPeminjaman) * 100) : 0,
-            'ditolak_pct'   => $totalPeminjaman > 0 ? (int) round(($ditolakCount / $totalPeminjaman) * 100) : 0,
+            'total'           => $totalPeminjaman,
+            'active_total'    => $activeCount,
+            'disetujui'       => $disetujuiCount,
+            'pending'         => $pendingCount,
+            'ditolak'         => $ditolakCount,
+            'lunas'           => $lunasCount,
+            'belum_lunas'     => $belumLunasCount,
+            'disetujui_pct'   => $totalPeminjaman > 0 ? (int) round(($disetujuiCount / $totalPeminjaman) * 100) : 0,
+            'pending_pct'     => $totalPeminjaman > 0 ? (int) round(($pendingCount / $totalPeminjaman) * 100) : 0,
+            'ditolak_pct'     => $totalPeminjaman > 0 ? (int) round(($ditolakCount / $totalPeminjaman) * 100) : 0,
+            'lunas_pct'       => $persentaseLunas,
+            'belum_lunas_pct' => $activeCount > 0 ? (int) round(($belumLunasCount / $activeCount) * 100) : 0,
         ];
 
         $bulanIniQuery = PeminjamanGedung::whereYear('tanggal_pinjam', now()->year)
             ->whereMonth('tanggal_pinjam', now()->month);
         $statusBulanIni = [
-            'disetujui' => (clone $bulanIniQuery)->whereIn('status', self::APPROVED_STATUSES)->count(),
-            'pending'   => (clone $bulanIniQuery)->whereIn('status', self::WAITING_STATUSES)->count(),
-            'ditolak'   => (clone $bulanIniQuery)->where('status', 'ditolak')->count(),
-            'total'     => (clone $bulanIniQuery)->count(),
+            'disetujui'   => (clone $bulanIniQuery)->whereIn('status', self::APPROVED_STATUSES)->count(),
+            'pending'     => (clone $bulanIniQuery)->whereIn('status', self::WAITING_STATUSES)->count(),
+            'ditolak'     => (clone $bulanIniQuery)->where('status', 'ditolak')->count(),
+            'lunas'       => (clone $bulanIniQuery)->whereNotIn('status', self::EXCLUDED_REVENUE_STATUSES)->where('status_pembayaran', 'lunas')->count(),
+            'belum_lunas' => (clone $bulanIniQuery)->whereNotIn('status', self::EXCLUDED_REVENUE_STATUSES)->where('status_pembayaran', '!=', 'lunas')->count(),
+            'total'       => (clone $bulanIniQuery)->count(),
         ];
 
         $peminjaman = (clone $baseQuery)
@@ -189,10 +205,10 @@ class LaporanPeminjamanGedungService
             ->latest('id')
             ->get();
 
-        $approvedRows = $peminjaman->whereIn('status', self::APPROVED_STATUSES);
-        $totalPendapatan = (float) $approvedRows->sum('total_pembayaran');
-        $totalLunas = (float) $approvedRows->where('status_pembayaran', 'lunas')->sum('total_pembayaran');
-        $totalBelumLunas = (float) $approvedRows->where('status_pembayaran', '!=', 'lunas')->sum('total_pembayaran');
+        $activeRows = $peminjaman->reject(fn($r) => in_array($r->status, self::EXCLUDED_REVENUE_STATUSES, true));
+        $totalPendapatan = (float) $activeRows->sum('total_pembayaran');
+        $totalLunas = (float) $activeRows->where('status_pembayaran', 'lunas')->sum('total_pembayaran');
+        $totalBelumLunas = (float) $activeRows->where('status_pembayaran', '!=', 'lunas')->sum('total_pembayaran');
 
         if (!empty($filters['tanggal_mulai']) && !empty($filters['tanggal_akhir'])) {
             $filename = 'Laporan_Peminjaman_Gedung_'

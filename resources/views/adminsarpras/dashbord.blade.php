@@ -321,17 +321,17 @@
         <i class="fas fa-hourglass-half"></i>
       </div>
       <div class="qs-info">
-        <div class="qs-label">Pending</div>
-        <div class="qs-value">{{ $peminjamanPending }}</div>
+        <div class="qs-label">Belum Lunas</div>
+        <div class="qs-value">{{ $peminjamanBelumLunas ?? 0 }}</div>
       </div>
     </div>
     <div class="quick-stat">
       <div class="qs-icon" style="background:#e0e7ff;color:#4361ee">
-        <i class="fas fa-paper-plane"></i>
+        <i class="fas fa-check-circle"></i>
       </div>
       <div class="qs-info">
-        <div class="qs-label">Dalam Review Kasubag</div>
-        <div class="qs-value">{{ $peminjamanDalamReview }}</div>
+        <div class="qs-label">Pembayaran Lunas</div>
+        <div class="qs-value">{{ $peminjamanLunas ?? 0 }}</div>
       </div>
     </div>
     <div class="quick-stat">
@@ -359,7 +359,7 @@
           <th>Fasilitas</th>
           <th>Tanggal Pinjam</th>
           <th>Total Bayar</th>
-          <th>Status</th>
+          <th>Status Pembayaran</th>
         </tr>
       </thead>
       <tbody>
@@ -375,23 +375,11 @@
             <td>{{ $item->tanggal_pinjam?->locale('id')->isoFormat('D MMM YYYY') }}</td>
             <td style="font-weight:600">Rp {{ number_format($item->total_pembayaran, 0, ',', '.') }}</td>
             <td>
-              @switch($item->status)
-                @case('disetujui')
-                @case('disetujui_kasubag')
-                  <span class="status-badge status-approved"><i class="fas fa-check-circle" style="font-size:10px"></i> {{ ucfirst(str_replace('_', ' ', $item->status)) }}</span>
-                  @break
-                @case('pending')
-                  <span class="status-badge status-pending"><i class="fas fa-clock" style="font-size:10px"></i> Pending</span>
-                  @break
-                @case('dalam_review')
-                  <span class="status-badge status-review"><i class="fas fa-paper-plane" style="font-size:10px"></i> Dalam Review</span>
-                  @break
-                @case('ditolak')
-                  <span class="status-badge status-rejected"><i class="fas fa-times-circle" style="font-size:10px"></i> Ditolak</span>
-                  @break
-                @default
-                  <span class="status-badge status-pending">{{ ucfirst($item->status) }}</span>
-              @endswitch
+              @if($item->status_pembayaran === 'lunas')
+                <span class="status-badge status-approved"><i class="fas fa-check-circle" style="font-size:10px"></i> Lunas</span>
+              @else
+                <span class="status-badge status-pending"><i class="fas fa-clock" style="font-size:10px"></i> Belum Lunas</span>
+              @endif
             </td>
           </tr>
         @empty

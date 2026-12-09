@@ -43,6 +43,12 @@ class AdminSarprasController extends Controller
         $peminjamanDisetujui = PeminjamanGedung::whereIn('status', ['disetujui', 'disetujui_kasubag'])->count();
         $peminjamanDitolak = PeminjamanGedung::where('status', 'ditolak')->count();
         $peminjamanAktif = $peminjamanPending + $peminjamanDalamReview;
+        $peminjamanLunas = PeminjamanGedung::where('status_pembayaran', 'lunas')
+            ->whereNotIn('status', ['ditolak', 'dibatalkan'])
+            ->count();
+        $peminjamanBelumLunas = PeminjamanGedung::where('status_pembayaran', '!=', 'lunas')
+            ->whereNotIn('status', ['ditolak', 'dibatalkan'])
+            ->count();
 
         // ── Statistik Kerusakan ──
         $totalKerusakan = Kerusakan::count();
@@ -51,7 +57,7 @@ class AdminSarprasController extends Controller
         $perluPerbaikan = $rusakBerat + $rusakRingan;
 
         // ── Statistik Pembayaran ──
-        $totalPendapatan = PeminjamanGedung::whereIn('status', ['disetujui', 'disetujui_kasubag'])
+        $totalPendapatan = PeminjamanGedung::whereNotIn('status', ['ditolak', 'dibatalkan'])
             ->sum('total_pembayaran');
 
         // ── Chart: Peminjaman per bulan (tahun ini) ──
@@ -89,24 +95,14 @@ class AdminSarprasController extends Controller
             ->limit(5)
             ->get()
             ->map(function ($item) {
-                $iconMap = [
-                    'pending' => ['icon' => 'fa-clock', 'bg' => '#f3e8fd', 'color' => '#9333ea'],
-                    'dalam_review' => ['icon' => 'fa-paper-plane', 'bg' => '#eef0fd', 'color' => '#4361ee'],
-                    'disetujui_kasubag' => ['icon' => 'fa-check-circle', 'bg' => '#e8faf9', 'color' => '#2ec4b6'],
-                    'disetujui' => ['icon' => 'fa-check-double', 'bg' => '#e8faf9', 'color' => '#2ec4b6'],
-                    'ditolak' => ['icon' => 'fa-times-circle', 'bg' => '#fdecea', 'color' => '#e63946'],
-                ];
-                $statusInfo = $iconMap[$item->status] ?? $iconMap['pending'];
-                $labelMap = [
-                    'pending' => 'Peminjaman baru',
-                    'dalam_review' => 'Diteruskan ke Kasubag',
-                    'disetujui_kasubag' => 'Disetujui Kasubag',
-                    'disetujui' => 'Peminjaman disetujui',
-                    'ditolak' => 'Peminjaman ditolak',
-                ];
+                $isLunas = $item->status_pembayaran === 'lunas';
+                $statusInfo = $isLunas
+                    ? ['icon' => 'fa-check-circle', 'bg' => '#e8faf9', 'color' => '#2ec4b6']
+                    : ['icon' => 'fa-file-signature', 'bg' => '#eef0fd', 'color' => '#4361ee'];
+                $label = $isLunas ? 'Pembayaran Lunas' : 'Peminjaman gedung tercatat';
 
                 return [
-                    'text' => ($labelMap[$item->status] ?? 'Peminjaman') . ' - ' . ($item->nama_fasilitas ?? $item->gedung?->nama_gedung ?? 'Gedung'),
+                    'text' => $label . ' - ' . ($item->nama_fasilitas ?? $item->gedung?->nama_gedung ?? 'Gedung'),
                     'by' => $item->nama_lengkap,
                     'time' => $item->updated_at->locale('id')->diffForHumans(),
                     'icon' => $statusInfo['icon'],
@@ -136,6 +132,8 @@ class AdminSarprasController extends Controller
             'peminjamanDisetujui',
             'peminjamanDitolak',
             'peminjamanAktif',
+            'peminjamanLunas',
+            'peminjamanBelumLunas',
             'totalKerusakan',
             'perluPerbaikan',
             'rusakBerat',
@@ -732,8 +730,10 @@ class AdminSarprasController extends Controller
         $query = PeminjamanGedung::with(['user', 'gedung', 'reviewer', 'approver'])
             ->orderBy('created_at', 'desc');
 
-        // Filter status berdasarkan tab
-        if ($request->filled('status')) {
+        // Filter status pembayaran (tab)
+        if ($request->filled('status_pembayaran') && in_array($request->status_pembayaran, ['lunas', 'belum_lunas'], true)) {
+            $query->where('status_pembayaran', $request->status_pembayaran);
+        } elseif ($request->filled('status')) {
             if ($request->status === 'menunggu' || $request->status === 'pending') {
                 $query->whereIn('status', ['pending', 'dalam_review', 'diteruskan_kasubag']);
             } elseif ($request->status === 'disetujui') {
@@ -790,7 +790,6 @@ class AdminSarprasController extends Controller
             'items_sewa.*.jenis_bmn'  => 'required|string|max:255',
             'items_sewa.*.jumlah_bmn' => 'required|integer|min:1',
             'items_sewa.*.keterangan' => 'required|string|max:255',
-            'teruskan_kasubag'    => 'nullable|boolean',
         ]);
 
         $itemsSewa = array_values(array_map(fn(array $row) => [
@@ -810,7 +809,6 @@ class AdminSarprasController extends Controller
             : ($lamaHari > 0 ? round($totalBayar / $lamaHari, 2) : 0.0);
 
         $firstItem = $itemsSewa[0];
-        $forwardNow = $request->boolean('teruskan_kasubag');
 
         $payload = [
             'user_id'                   => Auth::id(),
@@ -836,74 +834,25 @@ class AdminSarprasController extends Controller
             'tanggal_surat'             => !empty($validated['tanggal_surat']) ? Carbon::parse($validated['tanggal_surat'])->toDateString() : now()->toDateString(),
             'perioditas_sewa'           => trim((string) ($validated['perioditas_sewa'] ?? '')) ?: 'Per Hari',
             'items_sewa'                => $itemsSewa,
-            'status'                    => $forwardNow ? 'diteruskan_kasubag' : 'pending',
-            'reviewed_by_admin_id'      => $forwardNow ? Auth::id() : null,
-            'diteruskan_ke_kasubag_date'=> $forwardNow ? now() : null,
+            'status'                    => 'disetujui',
+            'reviewed_by_admin_id'      => Auth::id(),
+            'tanggal_approval'          => now(),
+            'diteruskan_ke_kasubag_date'=> null,
         ];
 
         PeminjamanGedung::create($payload);
 
         return redirect()->route('adminsarpras.daftar-peminjaman')
-            ->with('success', $forwardNow
-                ? 'Surat Perjanjian Sewa berhasil dibuat dan diteruskan ke Kasubag untuk persetujuan!'
-                : 'Draft Surat Perjanjian Sewa berhasil disimpan!');
+            ->with('success', 'Data peminjaman & Surat Perjanjian Sewa berhasil disimpan!');
     }
 
-    // Action: Teruskan ke Kasubag
+    // Action: Teruskan ke Kasubag (Dinonaktifkan - peminjaman gedung tidak memerlukan persetujuan Kasubag)
     public function forwardToKasubag(Request $request, PeminjamanGedung $peminjaman)
     {
-        SuratPerjanjianSewaService::ensureStatusColumnFlexible();
-
-        try {
-            // ✅ CEK AUTH DULU
-            if (!auth()->check()) {
-                return response()->json(['success' => false, 'message' => 'Belum login'], 401);
-            }
-
-            $adminId = auth()->id();
-
-            $request->validate([
-                'komentar' => 'nullable|string|max:1000'
-            ]);
-
-            $result = DB::transaction(function () use ($request, $peminjaman, $adminId) {
-                $locked = PeminjamanGedung::whereKey($peminjaman->id)->lockForUpdate()->firstOrFail();
-
-                if (!in_array($locked->status, ['pending', 'dalam_review'], true)) {
-                    return [
-                        'ok' => false,
-                        'message' => 'Peminjaman sudah diproses sebelumnya (status saat ini: ' . $locked->status . ').',
-                    ];
-                }
-
-                $locked->update([
-                    'status' => 'diteruskan_kasubag',
-                    'reviewed_by_admin_id' => $adminId,
-                    'diteruskan_ke_kasubag_date' => now(),
-                    'komentar' => $request->komentar
-                ]);
-
-                return [
-                    'ok' => true,
-                    'message' => 'Peminjaman berhasil diteruskan ke Kasubag!',
-                ];
-            });
-
-            return response()->json([
-                'success' => $result['ok'],
-                'message' => $result['message']
-            ], $result['ok'] ? 200 : 400);
-        } catch (\Exception $e) {
-            \Log::error('Forward Error: ' . $e->getMessage(), [
-                'trace' => $e->getTraceAsString(),
-                'request' => $request->all()
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Server error: ' . $e->getMessage()
-            ], 500);
-        }
+        return response()->json([
+            'success' => false,
+            'message' => 'Peminjaman gedung tidak memerlukan persetujuan Kasubag. Gunakan menu Peminjaman & Surat Sewa secara langsung.',
+        ], 403);
     }
 
     // Action: Tolak oleh Admin
@@ -972,10 +921,18 @@ class AdminSarprasController extends Controller
             $validated = $request->validate([
                 'total_pembayaran' => 'required|numeric|min:0',
                 'status_pembayaran' => 'required|in:belum_lunas,lunas',
-                'status' => 'required|in:pending,dalam_review,disetujui_kasubag,disetujui,ditolak',
+                'status' => 'nullable|in:pending,dalam_review,disetujui_kasubag,disetujui,selesai,ditolak',
             ]);
 
-            $peminjaman->update($validated);
+            $updateData = [
+                'total_pembayaran' => $validated['total_pembayaran'],
+                'status_pembayaran' => $validated['status_pembayaran'],
+            ];
+            if (!empty($validated['status'])) {
+                $updateData['status'] = $validated['status'];
+            }
+
+            $peminjaman->update($updateData);
 
             return response()->json([
                 'success' => true,

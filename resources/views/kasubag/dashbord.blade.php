@@ -346,6 +346,21 @@
             <a href="{{ route('kasubag.monitoring-kendaraan') }}" style="display:inline-block; font-size:12px; color:#f59e0b; text-decoration:none; font-weight:600;">Pantau &rarr;</a>
           </div>
         </div>
+
+        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:14px; display:flex; justify-content:space-between; align-items:center;">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <div style="width:34px; height:34px; border-radius:8px; background:#eef2ff; color:#4f46e5; display:flex; align-items:center; justify-content:center;">
+              <i class="fas fa-building"></i>
+            </div>
+            <div>
+              <strong style="font-size:13px; display:block;">Peminjaman Gedung</strong>
+              <span style="font-size:11.5px; color:#64748b;">Jadwal sewa gedung, surat perjanjian & pembayaran</span>
+            </div>
+          </div>
+          <div style="text-align:right;">
+            <a href="{{ route('kasubag.monitoring-peminjaman-gedung') }}" style="display:inline-block; font-size:12px; color:#4f46e5; text-decoration:none; font-weight:600;">Pantau &rarr;</a>
+          </div>
+        </div>
       </div>
     </div>
 

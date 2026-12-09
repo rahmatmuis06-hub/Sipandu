@@ -50,57 +50,69 @@ class LaporanDanPersetujuanGedungTest extends TestCase
         ], $overrides));
     }
 
-    public function test_kasubag_can_approve_and_reject_gedung_for_diteruskan_kasubag_and_dalam_review(): void
+    public function test_kasubag_gedung_is_monitoring_only_and_approval_endpoints_are_disabled(): void
     {
         $kasubag = User::factory()->create(['role' => 'kasubag', 'is_active' => true]);
+        $adminSarpras = User::factory()->create(['role' => 'adminsarpras', 'is_active' => true]);
         $gedung = $this->createSampleGedung();
 
         $pForwarded = $this->createPeminjaman($gedung, [
-            'nama_lengkap' => 'Pemohon Diteruskan',
-            'status'       => 'diteruskan_kasubag',
+            'nama_lengkap'   => 'Pemohon Diteruskan',
+            'tanggal_pinjam' => '2026-11-10',
+            'tanggal_kembali'=> '2026-11-10',
+            'status'         => 'diteruskan_kasubag',
         ]);
         $pInReview = $this->createPeminjaman($gedung, [
-            'nama_lengkap' => 'Pemohon Dalam Review',
-            'status'       => 'dalam_review',
+            'nama_lengkap'   => 'Pemohon Dalam Review',
+            'tanggal_pinjam' => '2026-11-15',
+            'tanggal_kembali'=> '2026-11-15',
+            'status'         => 'dalam_review',
         ]);
-        $pToReject = $this->createPeminjaman($gedung, [
-            'nama_lengkap' => 'Pemohon Ditolak',
-            'status'       => 'dalam_review',
+        $pApproved = $this->createPeminjaman($gedung, [
+            'nama_lengkap'   => 'Pemohon Disetujui',
+            'tanggal_pinjam' => '2026-12-05',
+            'tanggal_kembali'=> '2026-12-05',
+            'status'         => 'disetujui',
         ]);
 
-        // Halaman Kasubag memuat meta csrf-token di head, modal keputusan, dan daftar diteruskan_kasubag + dalam_review
-        $page = $this->actingAs($kasubag)->get(route('kasubag.persetujuan-peminjaman-gedung'));
+        // Rute lama persetujuan Kasubag redirect ke menu Monitoring Peminjaman Gedung
+        $legacyRoute = $this->actingAs($kasubag)->get(route('kasubag.persetujuan-peminjaman-gedung'));
+        $legacyRoute->assertRedirect(route('kasubag.monitoring-peminjaman-gedung'));
+
+        // Halaman Monitoring Peminjaman Gedung tampil read-only tanpa modal keputusan atau tombol Setujui
+        $page = $this->actingAs($kasubag)->get(route('kasubag.monitoring-peminjaman-gedung'));
         $page->assertOk();
-        $page->assertSee('<meta name="csrf-token"', false);
-        $page->assertSee('id="kasubagDecisionModal"', false);
+        $page->assertSee('Monitoring Peminjaman Gedung');
         $page->assertSee('Pemohon Diteruskan');
         $page->assertSee('Pemohon Dalam Review');
+        $page->assertSee('Pemohon Disetujui');
+        $page->assertDontSee('kasubagDecisionModal', false);
+        $page->assertDontSee('Setujui Sekarang');
 
-        // Setujui status diteruskan_kasubag
-        $res1 = $this->actingAs($kasubag)->postJson("/kasubag/peminjaman-gedung/{$pForwarded->id}/approve", [
-            'komentar' => 'Silakan diproses surat perjanjian',
-        ]);
-        $res1->assertOk()->assertJson(['success' => true]);
-        $pForwarded->refresh();
-        $this->assertSame('disetujui_kasubag', $pForwarded->status);
-        $this->assertSame($kasubag->id, $pForwarded->approved_by_kasubag_id);
-        $this->assertNotNull($pForwarded->tanggal_approval);
+        // Filter rentang tanggal di Monitoring Peminjaman Gedung berjalan akurat
+        $filtered = $this->actingAs($kasubag)->get(route('kasubag.monitoring-peminjaman-gedung', [
+            'tanggal_mulai' => '2026-11-01',
+            'tanggal_akhir' => '2026-11-30',
+        ]));
+        $filtered->assertOk();
+        $filtered->assertSee('Pemohon Diteruskan');
+        $filtered->assertSee('Pemohon Dalam Review');
+        $filtered->assertDontSee('Pemohon Disetujui');
 
-        // Setujui status dalam_review
-        $res2 = $this->actingAs($kasubag)->postJson("/kasubag/peminjaman-gedung/{$pInReview->id}/approve", [
-            'komentar' => '',
-        ]);
-        $res2->assertOk()->assertJson(['success' => true]);
-        $this->assertSame('disetujui_kasubag', $pInReview->fresh()->status);
+        // Endpoint persetujuan/penolakan Kasubag serta forward Admin Sarpras dinonaktifkan (403) dan tidak mengubah status
+        $this->actingAs($kasubag)
+            ->postJson("/kasubag/peminjaman-gedung/{$pForwarded->id}/approve", ['komentar' => 'Tes'])
+            ->assertStatus(403);
+        $this->actingAs($kasubag)
+            ->postJson("/kasubag/peminjaman-gedung/{$pInReview->id}/reject", ['komentar' => 'Tes'])
+            ->assertStatus(403);
+        $this->actingAs($adminSarpras)
+            ->postJson("/adminsarpras/peminjaman/{$pApproved->id}/forward", ['komentar' => 'Tes'])
+            ->assertStatus(403);
 
-        // Tolak status dalam_review
-        $res3 = $this->actingAs($kasubag)->postJson("/kasubag/peminjaman-gedung/{$pToReject->id}/reject", [
-            'komentar' => 'Jadwal bentrok dengan agenda BPMP',
-        ]);
-        $res3->assertOk()->assertJson(['success' => true]);
-        $pToReject->refresh();
-        $this->assertSame('ditolak', $pToReject->status);
-        $this->assertSame('Jadwal bentrok dengan agenda BPMP', $pToReject->komentar);
+        $this->assertSame('diteruskan_kasubag', $pForwarded->fresh()->status);
+        $this->assertSame('dalam_review', $pInReview->fresh()->status);
+        $this->assertSame('disetujui', $pApproved->fresh()->status);
     }
 
     public function test_laporan_peminjaman_gedung_date_range_accessible_by_adminsarpras_kasubag_and_kepala_bpmp(): void
@@ -131,13 +143,23 @@ class LaporanDanPersetujuanGedungTest extends TestCase
             'status_pembayaran' => 'lunas',
         ]);
 
-        // Di dalam rentang #2 (November - selesai, Belum Lunas)
+        // Di dalam rentang #2 (November - pending / tanpa status persetujuan khusus, Belum Lunas -> tetap terhitung PNBP)
         $this->createPeminjaman($gedung, [
             'nama_lengkap'      => 'Pemohon November Dua',
             'tanggal_pinjam'    => '2026-11-20',
             'tanggal_kembali'   => '2026-11-21',
             'total_pembayaran'  => 1000000,
-            'status'            => 'selesai',
+            'status'            => 'pending',
+            'status_pembayaran' => 'belum_lunas',
+        ]);
+
+        // Di dalam rentang #3 (November - ditolak -> dikecualikan dari PNBP)
+        $this->createPeminjaman($gedung, [
+            'nama_lengkap'      => 'Pemohon November Ditolak',
+            'tanggal_pinjam'    => '2026-11-25',
+            'tanggal_kembali'   => '2026-11-25',
+            'total_pembayaran'  => 900000,
+            'status'            => 'ditolak',
             'status_pembayaran' => 'belum_lunas',
         ]);
 
@@ -170,6 +192,7 @@ class LaporanDanPersetujuanGedungTest extends TestCase
             $res->assertSee('Pemohon November Dua');
             $res->assertDontSee('Pemohon Oktober');
             $res->assertDontSee('Pemohon Desember');
+            $res->assertDontSee('id="filter_status"', false);
             $res->assertSee('Rp 2.500.000');
             $res->assertSee('Lunas: Rp 1.500.000');
             $res->assertSee('Belum Lunas: Rp 1.000.000');

@@ -203,10 +203,9 @@
       </div>
       <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-left:auto;">
         <div class="tabs">
-          <div class="tab {{ !request('status') ? 'active' : '' }}" onclick="filterTab('semua', this)">Semua</div>
-          <div class="tab {{ request('status') === 'disetujui' ? 'active' : '' }}" onclick="filterTab('disetujui', this)">Disetujui</div>
-          <div class="tab {{ in_array(request('status'), ['menunggu', 'pending']) ? 'active' : '' }}" onclick="filterTab('menunggu', this)">Menunggu</div>
-          <div class="tab {{ request('status') === 'ditolak' ? 'active' : '' }}" onclick="filterTab('ditolak', this)">Ditolak</div>
+          <div class="tab {{ !request('status_pembayaran') ? 'active' : '' }}" onclick="filterTab('semua', this)">Semua</div>
+          <div class="tab {{ request('status_pembayaran') === 'lunas' ? 'active' : '' }}" onclick="filterTab('lunas', this)">Lunas</div>
+          <div class="tab {{ request('status_pembayaran') === 'belum_lunas' ? 'active' : '' }}" onclick="filterTab('belum_lunas', this)">Belum Lunas</div>
         </div>
         <button type="button" class="btn-primary" onclick="openCreateSuratModal()">
           + Buat Surat Perjanjian Sewa
@@ -249,7 +248,6 @@
                 <th>Total Bayar</th>
                 <th>Status Pembayaran</th>
                 <th>Cara Bayar</th>
-                <th>Status</th>
                 <th style="min-width: 160px; text-align: center;">Aksi</th>
             </tr>
         </thead>
@@ -286,18 +284,6 @@
                 </span>
             </td>
             <td>
-                <span class="status-badge 
-                    @if(in_array($item->status, ['disetujui', 'disetujui_kasubag', 'selesai', 'dipinjam'])) badge-approved
-                    @elseif($item->status == 'pending') badge-pending
-                    @elseif(in_array($item->status, ['dalam_review', 'diteruskan_kasubag'])) badge-warning
-                    @else badge-rejected @endif">
-                    {{ ucfirst(str_replace('_', ' ', $item->status)) }}
-                </span>
-                @if($item->diteruskan_ke_kasubag_date)
-                <br><small style="color:var(--text-secondary);">Fwd: {{ $item->diteruskan_ke_kasubag_date->locale('id')->isoFormat('D MMM') }}</small>
-                @endif
-            </td>
-            <td>
                 @if($item->status == 'dibatalkan')
                     <div style="text-align: center;">
                         <span style="font-size: 13px; color: var(--text-secondary); font-style: italic;">Tidak ada aksi</span>
@@ -321,47 +307,33 @@
                             </svg>
                         </button>
 
-                        @if(in_array($item->status, ['pending', 'dalam_review']))
-                            <button class="act-btn act-forward" title="➡️ Teruskan ke Kasubag" onclick="openForwardModal({{ $item->id }})">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-                            </button>
+                        <button type="button" class="act-btn"
+                                style="background: #e0e7ff; color: #4361ee; width: auto; padding: 0 9px; gap: 4px; font-size: 11px; font-weight: 700;"
+                                title="Kelola / Unduh Surat Perjanjian Sewa"
+                                data-item='@json($item)'
+                                data-items-sewa='@json($resolvedItemsSewa)'
+                                onclick="openSuratModal(this)">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                <polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line>
+                            </svg>
+                            Surat Sewa
+                        </button>
 
-                            <button class="act-btn act-reject" title="❌ Tolak" onclick="openRejectModal({{ $item->id }})">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41z"/></svg>
-                            </button>
-                        @endif
+                        <button type="button" class="act-btn" style="background: #dcfce7; color: #10b981;" title="Upload Surat Perjanjian Final" onclick="openUploadModal({{ $item->id }})">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line>
+                            </svg>
+                        </button>
 
-                        @if($item->status !== 'ditolak')
-                            <button type="button" class="act-btn"
-                                    style="background: #e0e7ff; color: #4361ee; width: auto; padding: 0 9px; gap: 4px; font-size: 11px; font-weight: 700;"
-                                    title="Kelola / Unduh Surat Perjanjian Sewa"
-                                    data-item='@json($item)'
-                                    data-items-sewa='@json($resolvedItemsSewa)'
-                                    onclick="openSuratModal(this)">
-                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                                    <polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line>
-                                </svg>
-                                Surat Sewa
-                            </button>
-                        @endif
-
-                        @if(in_array($item->status, ['disetujui_kasubag', 'disetujui', 'selesai', 'dipinjam']))
-                            <button type="button" class="act-btn" style="background: #dcfce7; color: #10b981;" title="Upload Surat Perjanjian Final" onclick="openUploadModal({{ $item->id }})">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                                    <polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line>
-                                </svg>
-                            </button>
-
-                            @if($item->surat_perjanjian_path)
-                            <a href="{{ asset('storage/' . $item->surat_perjanjian_path) }}" target="_blank" class="act-btn" style="background: #f3e8fd; color: #9333ea;" title="Lihat Dokumen Perjanjian Final">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
-                                </svg>
-                            </a>
-                            @endif
+                        @if($item->surat_perjanjian_path)
+                        <a href="{{ asset('storage/' . $item->surat_perjanjian_path) }}" target="_blank" class="act-btn" style="background: #f3e8fd; color: #9333ea;" title="Lihat Dokumen Perjanjian Final">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                            </svg>
+                        </a>
                         @endif
                     </div>
                 @endif
@@ -369,7 +341,7 @@
         </tr>
         @empty
         <tr>
-            <td colspan="11" style="text-align: center; padding: 40px; color: var(--text-secondary);">
+            <td colspan="10" style="text-align: center; padding: 40px; color: var(--text-secondary);">
                 Tidak ada data peminjaman
             </td>
         </tr>
@@ -379,34 +351,12 @@
     </div>
 
     <!-- PAGINATION -->
-    @if($peminjaman->hasPages())
-    <div class="table-footer">
-        <span>Menampilkan {{ ($peminjaman->currentPage() - 1) * $peminjaman->perPage() + 1 }}–{{ min($peminjaman->total(), $peminjaman->currentPage() * $peminjaman->perPage()) }} dari {{ $peminjaman->total() }} data</span>
-        <div class="pagination">
-          @if($peminjaman->onFirstPage())
-            <button class="page-btn" disabled style="opacity:0.5; cursor:not-allowed;"><i class="fas fa-chevron-left"></i></button>
-          @else
-            <a href="{{ $peminjaman->previousPageUrl() }}" class="page-btn"><i class="fas fa-chevron-left"></i></a>
-          @endif
-
-          @foreach($peminjaman->getUrlRange(max(1, $peminjaman->currentPage() - 2), min($peminjaman->lastPage(), $peminjaman->currentPage() + 2)) as $page => $url)
-            <a href="{{ $url }}" class="page-btn {{ $peminjaman->currentPage() == $page ? 'active' : '' }}">{{ $page }}</a>
-          @endforeach
-
-          @if($peminjaman->hasMorePages())
-            <a href="{{ $peminjaman->nextPageUrl() }}" class="page-btn"><i class="fas fa-chevron-right"></i></a>
-          @else
-            <button class="page-btn" disabled style="opacity:0.5; cursor:not-allowed;"><i class="fas fa-chevron-right"></i></button>
-          @endif
-        </div>
-      </div>
-      @endif
     <div class="table-footer">
         <span>Menampilkan {{ $peminjaman->firstItem() ?? 0 }}–{{ $peminjaman->lastItem() ?? 0 }} dari {{ $peminjaman->total() }} data</span>
         <div class="pagination">
           {{ $peminjaman->appends(request()->query())->links() }}
         </div>
-      </div>
+    </div>
 
   </div>
 </main>
@@ -432,7 +382,6 @@
             <tr><td class="label-col">Total Bayar</td><td class="colon-col">:</td><td><span style="font-weight:700; color:var(--success);">Rp <span id="dtTotal"></span></span></td></tr>
             <tr><td class="label-col">Status Pembayaran</td><td class="colon-col">:</td><td><span id="dtStatusBayar"></span></td></tr>
             <tr><td class="label-col">Cara Pembayaran</td><td class="colon-col">:</td><td><span id="dtCaraBayar"></span></td></tr>
-            <tr><td class="label-col">Status Peminjaman</td><td class="colon-col">:</td><td><span id="dtStatus" style="font-weight:700;"></span></td></tr>
             <tr id="rowDtKomentar" style="display:none;">
                 <td class="label-col" style="color:var(--danger)">Alasan / Komentar</td><td class="colon-col" style="color:var(--danger)">:</td>
                 <td><span id="dtKomentar" style="color:var(--danger); font-style:italic;"></span></td>
@@ -495,56 +444,9 @@
                 </div>
             </div>
 
-            <div class="form-group">
-                <label class="form-label">Status Verifikasi / Peminjaman <span style="color:#e63946">*</span></label>
-                <select class="form-input" name="status" id="editStatus" required>
-                    <option value="pending">Pending</option>
-                    <option value="dalam_review">Dalam Review (Di Kasubag)</option>
-                    <option value="disetujui_kasubag">Disetujui Kasubag</option>
-                    <option value="disetujui">Disetujui Final</option>
-                    <option value="ditolak">Ditolak</option>
-                </select>
-            </div>
-
             <div class="modal-footer">
                 <button type="button" class="btn-cancel" onclick="closeModal('editModal')">Batal</button>
                 <button type="submit" class="btn-primary">💾 Simpan Perubahan</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Modal Forward to Kasubag -->
-<div class="modal-overlay" id="forwardModal">
-    <div class="modal">
-        <h3 class="modal-title">📤 Teruskan ke Kasubag</h3>
-        <form id="forwardForm">
-            <input type="hidden" id="forwardId" name="id">
-            <div class="form-group">
-                <label class="form-label">Komentar untuk Kasubag (Opsional)</label>
-                <textarea class="form-input" name="komentar" rows="4" placeholder="Tulis instruksi/keterangan untuk Kasubag..."></textarea>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn-cancel" onclick="closeModal('forwardModal')">Batal</button>
-                <button type="submit" class="btn-primary">✅ Teruskan ke Kasubag</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Modal Reject -->
-<div class="modal-overlay" id="rejectModal">
-    <div class="modal">
-        <h3 class="modal-title">❌ Tolak Peminjaman</h3>
-        <form id="rejectForm">
-            <input type="hidden" id="rejectId" name="id">
-            <div class="form-group">
-                <label class="form-label">Alasan Penolakan <span style="color:#e63946">*</span></label>
-                <textarea class="form-input" name="komentar" rows="4" required placeholder="Jelaskan alasan penolakan secara jelas..."></textarea>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn-cancel" onclick="closeModal('rejectModal')">Batal</button>
-                <button type="submit" class="btn-primary" style="background:var(--danger)">🚫 Tolak</button>
             </div>
         </form>
     </div>
@@ -684,13 +586,6 @@
                 </table>
             </div>
 
-            <div class="form-group" style="background:#f8fafc; border:1px solid var(--border); padding:10px 14px; border-radius:10px;">
-                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; font-weight:600;">
-                    <input type="checkbox" name="teruskan_kasubag" value="1" checked>
-                    <span>Langsung teruskan ke Kasubag untuk persetujuan (TTD Kepala BPMP otomatis terpasang setelah disetujui Kasubag)</span>
-                </label>
-            </div>
-
             <div class="modal-footer">
                 <button type="button" class="btn-cancel" onclick="closeModal('createSuratModal')">Batal</button>
                 <button type="submit" class="btn-primary">💾 Simpan Surat Perjanjian</button>
@@ -706,8 +601,6 @@
             <h3 class="modal-title" style="margin-bottom:0;">📑 Kelola Surat Perjanjian Sewa</h3>
             <button type="button" onclick="closeModal('suratPerjanjianModal')" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--text-secondary);">&times;</button>
         </div>
-
-        <div id="suratApprovalBanner" style="padding:10px 14px; border-radius:10px; font-size:12.5px; font-weight:600; margin-bottom:16px;"></div>
 
         <form id="suratPerjanjianForm">
             <input type="hidden" id="suratPeminjamanId">
@@ -788,29 +681,20 @@ document.addEventListener('DOMContentLoaded', function() {
     const token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
     
     // Tab Filter Helper
-    window.filterTab = function(status, element) {
+    window.filterTab = function(pembayaran, element) {
         document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
         element.classList.add('active');
         
         const url = new URL(window.location);
-        if (status !== 'semua') {
-            url.searchParams.set('status', status);
+        url.searchParams.delete('status');
+        if (pembayaran !== 'semua') {
+            url.searchParams.set('status_pembayaran', pembayaran);
         } else {
-            url.searchParams.delete('status');
+            url.searchParams.delete('status_pembayaran');
         }
         window.location.href = url;
     }
 
-    // Modal Trigger Helpers
-    window.openForwardModal = function(id) {
-        document.getElementById('forwardId').value = id;
-        document.getElementById('forwardModal').classList.add('open');
-    }
-    window.openRejectModal = function(id) {
-        document.getElementById('rejectId').value = id;
-        document.getElementById('rejectModal').classList.add('open');
-    }
-    
     // ✅ BUKA MODAL DETAIL DAN ISI DATA
     window.openDetailModal = function(btnElement) {
         const item = JSON.parse(btnElement.getAttribute('data-item'));
@@ -818,6 +702,7 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('dtNama').innerText = item.nama_lengkap || '-';
         document.getElementById('dtNik').innerText = item.nip_nik || '-';
         document.getElementById('dtInstansi').innerText = item.instansi_lembaga || '-';
+        document.getElementById('dtKontak').innerText = item.nomor_kontak || '-';
         document.getElementById('dtFasilitas').innerText = item.nama_fasilitas || item.fasilitas || '-';
         
         document.getElementById('dtTglPinjam').innerText = item.tanggal_pinjam ? item.tanggal_pinjam.substring(0, 10) : '-';
@@ -829,8 +714,6 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('dtTotal').innerText = parseInt(item.total_pembayaran || 0).toLocaleString('id-ID');
         document.getElementById('dtStatusBayar').innerText = item.status_pembayaran === 'lunas' ? 'Lunas' : 'Belum Lunas';
         document.getElementById('dtCaraBayar').innerText = (item.cara_pembayaran || 'E-Billing').toUpperCase();
-        
-        document.getElementById('dtStatus').innerText = item.status.replace(/_/g, ' ').toUpperCase();
         
         if (item.komentar) {
             document.getElementById('dtKomentar').innerText = item.komentar;
@@ -852,15 +735,12 @@ document.addEventListener('DOMContentLoaded', function() {
         
         document.getElementById('editTotalBayar').value = Math.floor(item.total_pembayaran);
         document.getElementById('editStatusPembayaran').value = item.status_pembayaran;
-        document.getElementById('editStatus').value = item.status;
         
         document.getElementById('editModal').classList.add('open');
     }
 
     window.closeModal = function(modalId) {
         document.getElementById(modalId).classList.remove('open');
-        if (modalId === 'forwardModal') document.getElementById('forwardForm').reset();
-        if (modalId === 'rejectModal') document.getElementById('rejectForm').reset();
         if (modalId === 'editModal') document.getElementById('editForm').reset();
     }
 
@@ -871,7 +751,6 @@ document.addEventListener('DOMContentLoaded', function() {
         const payload = {
             total_pembayaran: this.querySelector('input[name="total_pembayaran"]').value,
             status_pembayaran: this.querySelector('select[name="status_pembayaran"]').value,
-            status: this.querySelector('select[name="status"]').value,
         };
         
         fetch(`/adminsarpras/peminjaman/${id}/update`, {
@@ -895,57 +774,6 @@ document.addEventListener('DOMContentLoaded', function() {
             console.error('Error:', err);
             alert('Terjadi kesalahan koneksi.');
         });
-    });
-
-    // ✅ FORWARD FORM - JSON
-    document.getElementById('forwardForm').addEventListener('submit', function(e) {
-        e.preventDefault();
-        const id = document.getElementById('forwardId').value;
-        const komentar = this.querySelector('textarea[name="komentar"]').value;
-        
-        fetch(`/adminsarpras/peminjaman/${id}/forward`, {
-            method: 'POST',
-            headers: {
-                'X-CSRF-TOKEN': token,
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-            },
-            body: JSON.stringify({ komentar })
-        })
-        .then(res => res.json())
-        .then(data => {
-            if (data.success) { location.reload(); } 
-            else { alert(data.message || 'Gagal meneruskan!'); }
-        })
-        .catch(err => { console.error('Error:', err); alert('Terjadi kesalahan.'); });
-    });
-
-    // ✅ REJECT FORM - JSON
-    document.getElementById('rejectForm').addEventListener('submit', function(e) {
-        e.preventDefault();
-        const id = document.getElementById('rejectId').value;
-        const komentar = this.querySelector('textarea[name="komentar"]').value;
-        
-        if (!komentar.trim()) {
-            alert('Alasan penolakan wajib diisi!');
-            return;
-        }
-        
-        fetch(`/adminsarpras/peminjaman/${id}/reject`, {
-            method: 'POST',
-            headers: {
-                'X-CSRF-TOKEN': token,
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-            },
-            body: JSON.stringify({ komentar })
-        })
-        .then(res => res.json())
-        .then(data => {
-            if (data.success) { location.reload(); } 
-            else { alert(data.message || 'Gagal menolak!'); }
-        })
-        .catch(err => { console.error('Error:', err); alert('Terjadi kesalahan.'); });
     });
 
     // Auto hide toast
@@ -1057,20 +885,6 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('suratTglKembali').value = item.tanggal_kembali ? item.tanggal_kembali.substring(0, 10) : '';
         document.getElementById('suratTotalBayar').value = Math.floor(item.total_pembayaran || 0);
         document.getElementById('suratTujuan').value = item.tujuan_penggunaan || '';
-
-        const banner = document.getElementById('suratApprovalBanner');
-        const approved = ['disetujui_kasubag', 'disetujui', 'selesai', 'dipinjam'].includes(item.status);
-        if (approved) {
-            banner.style.background = '#ecfdf5';
-            banner.style.color = '#065f46';
-            banner.style.border = '1px solid #a7f3d0';
-            banner.textContent = '✓ Sudah disetujui Kasubag — Tanda tangan digital Kepala BPMP otomatis terpasang di PDF Surat Perjanjian Sewa.';
-        } else {
-            banner.style.background = '#fffbeb';
-            banner.style.color = '#92400e';
-            banner.style.border = '1px solid #fde68a';
-            banner.textContent = '⏳ Belum disetujui Kasubag — Pratinjau PDF draft belum menampilkan tanda tangan digital Kepala BPMP.';
-        }
 
         const tbody = document.getElementById('editItemsSewaBody');
         tbody.innerHTML = '';

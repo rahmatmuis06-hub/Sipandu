@@ -117,20 +117,20 @@ class ApprovalSyncAndIdempotencyTest extends TestCase
         $gedung = $this->createGedung();
         $peminjaman = $this->createPeminjamanGedung($pegawai, $gedung, 'pending');
 
-        $idempotencyKey = 'idem-sarpras-forward-001';
+        $idempotencyKey = 'idem-sarpras-reject-001';
 
         $first = $this->actingAs($adminSarpras)
             ->withHeader('X-Idempotency-Key', $idempotencyKey)
-            ->postJson("/adminsarpras/peminjaman/{$peminjaman->id}/forward", [
-                'komentar' => 'Layak diteruskan ke Kasubag',
+            ->postJson("/adminsarpras/peminjaman/{$peminjaman->id}/reject", [
+                'komentar' => 'Jadwal gedung bentrok dengan kegiatan BPMP',
             ]);
         $first->assertOk()->assertJson(['success' => true]);
-        $this->assertSame('diteruskan_kasubag', $peminjaman->fresh()->status);
+        $this->assertSame('ditolak', $peminjaman->fresh()->status);
 
         $second = $this->actingAs($adminSarpras)
             ->withHeader('X-Idempotency-Key', $idempotencyKey)
-            ->postJson("/adminsarpras/peminjaman/{$peminjaman->id}/forward", [
-                'komentar' => 'Layak diteruskan ke Kasubag',
+            ->postJson("/adminsarpras/peminjaman/{$peminjaman->id}/reject", [
+                'komentar' => 'Jadwal gedung bentrok dengan kegiatan BPMP',
             ]);
         $second->assertStatus(409)->assertJson([
             'success' => false,
@@ -325,30 +325,26 @@ class ApprovalSyncAndIdempotencyTest extends TestCase
         $adminSarpras = User::factory()->create(['role' => 'adminsarpras', 'is_active' => true]);
         $kasubag = User::factory()->create(['role' => 'kasubag', 'is_active' => true]);
         $gedung = $this->createGedung();
-        $peminjaman = $this->createPeminjamanGedung($pegawai, $gedung, 'pending');
+        $pPending = $this->createPeminjamanGedung($pegawai, $gedung, 'pending');
+        $pApproved = $this->createPeminjamanGedung($pegawai, $gedung, 'disetujui');
 
-        // Forward once succeeds, second forward returns 400
+        // Forward Admin Sarpras & persetujuan/penolakan Kasubag dinonaktifkan (403, hanya monitoring)
         $this->actingAs($adminSarpras)
-            ->postJson("/adminsarpras/peminjaman/{$peminjaman->id}/forward", ['komentar' => 'OK'])
-            ->assertOk();
-        $this->actingAs($adminSarpras)
-            ->postJson("/adminsarpras/peminjaman/{$peminjaman->id}/forward", ['komentar' => 'Duplicate'])
-            ->assertStatus(400);
-
-        // Kasubag approves once succeeds
+            ->postJson("/adminsarpras/peminjaman/{$pPending->id}/forward", ['komentar' => 'OK'])
+            ->assertStatus(403);
         $this->actingAs($kasubag)
-            ->postJson("/kasubag/peminjaman-gedung/{$peminjaman->id}/approve", ['komentar' => 'Disetujui'])
-            ->assertOk();
-        $this->assertSame('disetujui_kasubag', $peminjaman->fresh()->status);
-
-        // Neither Kasubag nor Admin Sarpras can overwrite an already-approved loan
+            ->postJson("/kasubag/peminjaman-gedung/{$pPending->id}/approve", ['komentar' => 'Disetujui'])
+            ->assertStatus(403);
         $this->actingAs($kasubag)
-            ->postJson("/kasubag/peminjaman-gedung/{$peminjaman->id}/reject", ['komentar' => 'Klik ganda'])
-            ->assertStatus(400);
+            ->postJson("/kasubag/peminjaman-gedung/{$pPending->id}/reject", ['komentar' => 'Ditolak'])
+            ->assertStatus(403);
+        $this->assertSame('pending', $pPending->fresh()->status);
+
+        // Peminjaman yang sudah disetujui tidak boleh ditimpa menjadi ditolak
         $this->actingAs($adminSarpras)
-            ->postJson("/adminsarpras/peminjaman/{$peminjaman->id}/reject", ['komentar' => 'Halaman lama'])
+            ->postJson("/adminsarpras/peminjaman/{$pApproved->id}/reject", ['komentar' => 'Halaman lama'])
             ->assertStatus(400);
-        $this->assertSame('disetujui_kasubag', $peminjaman->fresh()->status);
+        $this->assertSame('disetujui', $pApproved->fresh()->status);
     }
 
     public function test_authenticated_html_pages_return_no_store_cache_headers_and_sync_script(): void

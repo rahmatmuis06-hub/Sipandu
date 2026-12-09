@@ -70,10 +70,7 @@
                 <td>:</td>
                 <td>{{ $periodeLabel ?? 'Semua Periode' }}</td>
                 <td style="text-align: right;">
-                    <b>Status:</b> {{ !empty($filters['status']) ? ucfirst(str_replace('_', ' ', $filters['status'])) : 'Semua Status' }}
-                    @if(!empty($filters['status_pembayaran']))
-                        | <b>Pembayaran:</b> {{ $filters['status_pembayaran'] === 'lunas' ? 'Lunas' : 'Belum Lunas' }}
-                    @endif
+                    <b>Pembayaran:</b> {{ !empty($filters['status_pembayaran']) ? ($filters['status_pembayaran'] === 'lunas' ? 'Lunas' : 'Belum Lunas') : 'Semua Pembayaran' }}
                 </td>
             </tr>
         </table>
@@ -82,14 +79,13 @@
     <table class="table-data">
         <thead>
             <tr>
-                <th style="width: 3%;">No</th>
-                <th style="width: 9%;">ID Peminjaman</th>
-                <th style="width: 17%;">Nama Peminjam / Instansi</th>
-                <th style="width: 14%;">Gedung / Fasilitas</th>
-                <th style="width: 13%;">Tgl Pinjam</th>
-                <th style="width: 14%;">Tujuan</th>
-                <th style="width: 9%;">Status</th>
-                <th style="width: 9%;">Status Bayar</th>
+                <th style="width: 4%;">No</th>
+                <th style="width: 10%;">ID Peminjaman</th>
+                <th style="width: 19%;">Nama Peminjam / Instansi</th>
+                <th style="width: 15%;">Gedung / Fasilitas</th>
+                <th style="width: 14%;">Tgl Pinjam</th>
+                <th style="width: 16%;">Tujuan</th>
+                <th style="width: 10%;">Status Bayar</th>
                 <th style="width: 12%;">Total Bayar</th>
             </tr>
         </thead>
@@ -112,23 +108,22 @@
                     <span style="font-size: 10px;">({{ \Carbon\Carbon::parse($item->jam_mulai ?? '08:00')->format('H:i') }} - {{ \Carbon\Carbon::parse($item->jam_selesai ?? '17:00')->format('H:i') }})</span>
                 </td>
                 <td>{{ $item->tujuan_penggunaan }}</td>
-                <td class="text-center">{{ ucfirst(str_replace('_', ' ', $item->status)) }}</td>
                 <td class="text-center">{{ ($item->status_pembayaran ?? 'belum_lunas') === 'lunas' ? 'Lunas' : 'Belum Lunas' }}</td>
                 <td class="text-right">Rp {{ number_format($item->total_pembayaran, 0, ',', '.') }}</td>
             </tr>
             @empty
             <tr>
-                <td colspan="9" class="text-center">Tidak ada data peminjaman gedung pada periode ini.</td>
+                <td colspan="8" class="text-center">Tidak ada data peminjaman gedung pada periode ini.</td>
             </tr>
             @endforelse
         </tbody>
         <tfoot>
             <tr>
-                <th colspan="8" class="text-right">Total Pendapatan / PNBP (Status Disetujui/Selesai):</th>
+                <th colspan="7" class="text-right">Total Pendapatan / PNBP:</th>
                 <th class="text-right">Rp {{ number_format($totalPendapatan ?? 0, 0, ',', '.') }}</th>
             </tr>
             <tr>
-                <th colspan="9" class="text-right" style="font-weight: normal; background-color: #fafafa;">
+                <th colspan="8" class="text-right" style="font-weight: normal; background-color: #fafafa;">
                     Rincian Pembayaran &mdash; <b>Lunas:</b> Rp {{ number_format($totalLunas ?? 0, 0, ',', '.') }} | <b>Belum Lunas:</b> Rp {{ number_format($totalBelumLunas ?? 0, 0, ',', '.') }}
                 </th>
             </tr>

@@ -158,99 +158,70 @@ class KasubagController extends Controller
 
     public function persetujuanPeminjamanGedung(Request $request)
     {
-        $query = PeminjamanGedung::with(['user', 'reviewer', 'gedung'])
-            ->whereIn('status', ['diteruskan_kasubag', 'dalam_review', 'disetujui_kasubag', 'disetujui'])
-            ->orderBy('diteruskan_ke_kasubag_date', 'desc');
+        return redirect()->route('kasubag.monitoring-peminjaman-gedung', $request->query());
+    }
 
-        if ($request->filled('search')) {
-            $query->where(function ($q) use ($request) {
-                $q->where('nama_lengkap', 'like', '%' . $request->search . '%')
-                    ->orWhere('instansi_lembaga', 'like', '%' . $request->search . '%');
-            });
-        }
+    /**
+     * Monitoring Peminjaman Gedung (Hanya Pantau / Read-Only, Tanpa Persetujuan Kasubag).
+     */
+    public function monitoringPeminjamanGedung(Request $request)
+    {
+        $filters = LaporanPeminjamanGedungService::resolveFilters($request);
+        $baseQuery = LaporanPeminjamanGedungService::buildFilteredQuery($filters);
 
-        $peminjaman = $query->paginate(15);
+        $allRows = (clone $baseQuery)->get();
+        $activeRows = $allRows->reject(fn($r) => in_array($r->status, ['ditolak', 'dibatalkan'], true));
 
-        return view('kasubag.persetujuan_peminjaman_gedung', compact('peminjaman'));
+        $stats = [
+            'total_peminjaman'  => $allRows->count(),
+            'aktif_count'       => PeminjamanGedung::whereNotIn('status', ['ditolak', 'dibatalkan'])
+                ->whereDate('tanggal_kembali', '>=', now()->toDateString())
+                ->count(),
+            'lunas_count'       => $activeRows->where('status_pembayaran', 'lunas')->count(),
+            'belum_lunas_count' => $activeRows->where('status_pembayaran', '!=', 'lunas')->count(),
+            'total_pendapatan'  => (float) $activeRows->sum('total_pembayaran'),
+            'total_lunas'       => (float) $activeRows->where('status_pembayaran', 'lunas')->sum('total_pembayaran'),
+            'total_belum_lunas' => (float) $activeRows->where('status_pembayaran', '!=', 'lunas')->sum('total_pembayaran'),
+        ];
+
+        $jadwalAktif = PeminjamanGedung::with('gedung')
+            ->whereNotIn('status', ['ditolak', 'dibatalkan'])
+            ->whereDate('tanggal_kembali', '>=', now()->toDateString())
+            ->orderBy('tanggal_pinjam', 'asc')
+            ->limit(6)
+            ->get();
+
+        $peminjaman = (clone $baseQuery)
+            ->latest('tanggal_pinjam')
+            ->latest('id')
+            ->paginate(15)
+            ->withQueryString();
+
+        $periodeLabel = $filters['periode_label'];
+
+        return view('kasubag.monitoring_peminjaman_gedung', compact(
+            'peminjaman',
+            'jadwalAktif',
+            'stats',
+            'filters',
+            'periodeLabel'
+        ));
     }
 
     public function approveByKasubag(Request $request, PeminjamanGedung $peminjaman)
     {
-        $request->validate(['komentar' => 'nullable|string|max:1000']);
-        SuratPerjanjianSewaService::ensureStatusColumnFlexible();
-
-        try {
-            $result = DB::transaction(function () use ($request, $peminjaman) {
-                $locked = PeminjamanGedung::whereKey($peminjaman->id)->lockForUpdate()->firstOrFail();
-
-                if (!in_array($locked->status, ['diteruskan_kasubag', 'dalam_review'], true)) {
-                    return [
-                        'ok' => false,
-                        'message' => 'Peminjaman belum diteruskan ke Kasubag atau sudah diproses sebelumnya (' . $locked->status . ')!',
-                    ];
-                }
-
-                $locked->update([
-                    'status' => 'disetujui_kasubag',
-                    'approved_by_kasubag_id' => auth()->id(),
-                    'approved_by_kasubag_date' => now(),
-                    'tanggal_approval' => now(),
-                    'komentar' => $request->komentar
-                ]);
-
-                return ['ok' => true, 'message' => 'Peminjaman berhasil disetujui!'];
-            });
-
-            return response()->json([
-                'success' => $result['ok'],
-                'message' => $result['message']
-            ], $result['ok'] ? 200 : 400);
-        } catch (\Throwable $e) {
-            \Log::error('Approve Gedung Error: ' . $e->getMessage());
-            return response()->json([
-                'success' => false,
-                'message' => 'Gagal menyetujui peminjaman: ' . $e->getMessage(),
-            ], 500);
-        }
+        return response()->json([
+            'success' => false,
+            'message' => 'Persetujuan Kasubag untuk peminjaman gedung telah dinonaktifkan. Kasubag hanya melakukan monitoring peminjaman gedung.',
+        ], 403);
     }
 
     public function rejectByKasubag(Request $request, PeminjamanGedung $peminjaman)
     {
-        $request->validate(['komentar' => 'required|string|max:1000']);
-        SuratPerjanjianSewaService::ensureStatusColumnFlexible();
-
-        try {
-            $result = DB::transaction(function () use ($request, $peminjaman) {
-                $locked = PeminjamanGedung::whereKey($peminjaman->id)->lockForUpdate()->firstOrFail();
-
-                if (!in_array($locked->status, ['diteruskan_kasubag', 'dalam_review'], true)) {
-                    return [
-                        'ok' => false,
-                        'message' => 'Peminjaman belum diteruskan ke Kasubag atau sudah diproses sebelumnya (' . $locked->status . ')!',
-                    ];
-                }
-
-                $locked->update([
-                    'status' => 'ditolak',
-                    'approved_by_kasubag_id' => auth()->id(),
-                    'approved_by_kasubag_date' => now(),
-                    'komentar' => $request->komentar
-                ]);
-
-                return ['ok' => true, 'message' => 'Peminjaman berhasil ditolak!'];
-            });
-
-            return response()->json([
-                'success' => $result['ok'],
-                'message' => $result['message']
-            ], $result['ok'] ? 200 : 400);
-        } catch (\Throwable $e) {
-            \Log::error('Reject Gedung Error: ' . $e->getMessage());
-            return response()->json([
-                'success' => false,
-                'message' => 'Gagal menolak peminjaman: ' . $e->getMessage(),
-            ], 500);
-        }
+        return response()->json([
+            'success' => false,
+            'message' => 'Persetujuan Kasubag untuk peminjaman gedung telah dinonaktifkan. Kasubag hanya melakukan monitoring peminjaman gedung.',
+        ], 403);
     }
 
     public function downloadSurat(PeminjamanGedung $peminjaman)
@@ -268,7 +239,7 @@ class KasubagController extends Controller
     }
 
     /**
-     * Pratinjau Surat Perjanjian Sewa (PDF) untuk diverifikasi / dilihat Kasubag.
+     * Pratinjau Surat Perjanjian Sewa (PDF) untuk dilihat Kasubag pada menu Monitoring.
      */
     public function previewSuratPerjanjianSewa(PeminjamanGedung $peminjaman)
     {
@@ -302,6 +273,8 @@ class KasubagController extends Controller
             'jam_selesai' => $peminjaman->jam_selesai,
             'lama_peminjaman_hari' => $peminjaman->lama_peminjaman_hari,
             'total_pembayaran' => $peminjaman->total_pembayaran,
+            'status_pembayaran' => $peminjaman->status_pembayaran,
+            'nomor_surat' => $peminjaman->nomor_surat,
             'tujuan_penggunaan' => $peminjaman->tujuan_penggunaan,
             'nomor_kontak' => $peminjaman->nomor_kontak,
             'status' => $peminjaman->status,
@@ -310,6 +283,7 @@ class KasubagController extends Controller
             'reviewer' => $peminjaman->reviewer ? ['name' => $peminjaman->reviewer->name] : null,
             'diteruskan_ke_kasubag_date' => $peminjaman->diteruskan_ke_kasubag_date,
             'surat_url' => $peminjaman->surat_url,
+            'surat_perjanjian_url' => $peminjaman->surat_perjanjian_path ? asset('storage/' . $peminjaman->surat_perjanjian_path) : null,
             'created_at' => $peminjaman->created_at->toISOString(),
         ]);
     }
