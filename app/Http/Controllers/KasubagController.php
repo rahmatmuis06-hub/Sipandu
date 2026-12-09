@@ -455,6 +455,8 @@ class KasubagController extends Controller
             'tanggal_penerimaan.date' => 'Tanggal penerimaan tidak valid.',
         ]);
 
+        \App\Services\KartuPersediaanService::ensureKeteranganColumn();
+
         $error = DB::transaction(function () use ($request, $permintaan) {
             $locked = PermintaanPersediaan::with(['items', 'persediaan', 'user'])
                 ->whereKey($permintaan->id)
@@ -522,7 +524,7 @@ class KasubagController extends Controller
                             'batch_alokasi' => $fifo['alokasi'],
                             'satuan'        => $pers->satuan,
                             'user_id'       => Auth::id(),
-                            'keterangan'    => 'Disetujui otomatis dari Permintaan Pegawai: ' . ($locked->user->name ?? 'Pegawai')
+                            'keterangan'    => \App\Services\KartuPersediaanService::buildPermintaanKeterangan($locked)
                         ]);
                         $trxKeluar->preserveExplicitTotal = true;
                         $trxKeluar->save();
@@ -561,7 +563,7 @@ class KasubagController extends Controller
                         'batch_alokasi' => $fifo['alokasi'],
                         'satuan'        => $persediaan->satuan,
                         'user_id'       => Auth::id(),
-                        'keterangan'    => 'Disetujui otomatis dari Permintaan Pegawai: ' . ($locked->user->name ?? 'Pegawai')
+                        'keterangan'    => \App\Services\KartuPersediaanService::buildPermintaanKeterangan($locked)
                     ]);
                     $trxKeluar->preserveExplicitTotal = true;
                     $trxKeluar->save();

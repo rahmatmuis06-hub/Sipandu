@@ -2,12 +2,15 @@
 
 namespace App\Services;
 
+use App\Models\DetailPermintaanPersediaan;
+use App\Models\PermintaanPersediaan;
 use App\Models\Persediaan;
 use App\Models\PersediaanBatch;
 use App\Models\TransaksiKeluarPersediaan;
 use App\Models\TransaksiMasukPersediaan;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -89,18 +92,121 @@ class KartuPersediaanService
     }
 
     /**
+     * Pastikan kolom keterangan tersedia pada tabel transaksi_keluar_persediaan.
+     * JANGAN dipanggil di dalam DB::transaction atau setelah DB::beginTransaction().
+     */
+    public static function ensureKeteranganColumn(): void
+    {
+        try {
+            if (
+                Schema::hasTable('transaksi_keluar_persediaan')
+                && !Schema::hasColumn('transaksi_keluar_persediaan', 'keterangan')
+            ) {
+                Schema::table('transaksi_keluar_persediaan', function (Blueprint $table) {
+                    $table->string('keterangan', 500)->nullable();
+                });
+            }
+        } catch (\Throwable $e) {
+            // Abaikan jika skema tidak dapat diubah saat runtime
+        }
+    }
+
+    /**
+     * Susun teks keterangan standar ketika permintaan persediaan pegawai disetujui.
+     */
+    public static function buildPermintaanKeterangan(PermintaanPersediaan $permintaan): string
+    {
+        $permintaan->loadMissing('user');
+
+        $namaUser = trim((string) ($permintaan->user?->name ?? ''));
+        $namaLengkap = trim((string) ($permintaan->nama_lengkap ?? ''));
+        $namaPemohon = $namaUser !== '' ? $namaUser : ($namaLengkap !== '' ? $namaLengkap : 'Pegawai');
+
+        $tujuan = trim((string) (preg_replace('/\s+/', ' ', (string) ($permintaan->tujuan_penggunaan ?? '')) ?? ''));
+        $text = 'Disetujui otomatis dari Permintaan Pegawai: ' . $namaPemohon
+            . ($tujuan !== '' ? ' (' . $tujuan . ')' : '');
+
+        return mb_substr($text, 0, 500);
+    }
+
+    /**
+     * Format keterangan transaksi keluar untuk tampilan Kartu Persediaan dan daftar transaksi keluar
+     * dengan membedakan pengeluaran dari Permintaan Pegawai dan pengeluaran oleh Admin.
+     *
+     * @param array{nama?: string, tujuan?: string}|null $matchedPermintaan
+     */
+    public static function formatKeluarKeterangan(TransaksiKeluarPersediaan $keluar, ?array $matchedPermintaan = null): string
+    {
+        $actor = $keluar->relationLoaded('user')
+            ? $keluar->user
+            : ($keluar->user_id ? $keluar->user : null);
+
+        return self::formatKeluarText($keluar->keterangan ?? null, $actor, $matchedPermintaan);
+    }
+
+    /**
      * Ringkaskan keterangan transaksi keluar agar rapi di kolom Ket kartu persediaan.
      */
-    public static function formatKeterangan(?string $keterangan): string
+    public static function formatKeterangan(?string $keterangan, ?User $actor = null): string
     {
-        $clean = trim((string) $keterangan);
-        if ($clean === '') {
-            return '';
+        return self::formatKeluarText($keterangan, $actor, null);
+    }
+
+    /**
+     * @param array{nama?: string, tujuan?: string}|null $matchedPermintaan
+     */
+    private static function formatKeluarText(?string $keterangan, ?User $actor = null, ?array $matchedPermintaan = null): string
+    {
+        $raw = trim((string) $keterangan);
+
+        // Kasus A: Sudah bertanda Permintaan Pegawai
+        if ($raw !== '' && preg_match('/^(?:Disetujui otomatis dari\s+)?Permintaan Pegawai\s*[:\-]\s*(.+)$/i', $raw, $m)) {
+            $detail = trim($m[1]);
+            $matchedTujuan = trim((string) ($matchedPermintaan['tujuan'] ?? ''));
+            if (!str_contains($detail, '(') && $matchedTujuan !== '') {
+                $detail .= ' (' . $matchedTujuan . ')';
+            }
+
+            return 'Permintaan Pegawai: ' . $detail;
         }
 
-        $clean = preg_replace('/^Disetujui otomatis dari Permintaan Pegawai:\s*/i', '', $clean) ?? $clean;
+        // Kasus B: Keterangan kosong, namun cocok dengan Permintaan Pegawai historis (legacy)
+        if ($raw === '' && $matchedPermintaan !== null) {
+            $nama = trim((string) ($matchedPermintaan['nama'] ?? ''));
+            if ($nama === '') {
+                $nama = 'Pegawai';
+            }
+            $tujuan = trim((string) ($matchedPermintaan['tujuan'] ?? ''));
 
-        return trim($clean);
+            return 'Permintaan Pegawai: ' . $nama . ($tujuan !== '' ? ' (' . $tujuan . ')' : '');
+        }
+
+        // Kasus C: Keterangan kosong dan user pembuat ber-role pegawai
+        if ($raw === '' && $actor?->role === 'pegawai') {
+            $nama = trim((string) $actor->name);
+
+            return 'Permintaan Pegawai: ' . ($nama !== '' ? $nama : 'Pegawai');
+        }
+
+        // Kasus D: Pengeluaran manual Admin dengan keterangan
+        if ($raw !== '') {
+            if (preg_match('/^(?:Pengeluaran\s+Admin(?:\s*\([^)]+\))?(?:\s*[:\-].*)?|Admin(?:\s*\([^)]+\))?\s*[:\-].*)$/i', $raw)) {
+                return $raw;
+            }
+
+            $actorName = trim((string) ($actor->name ?? ''));
+
+            return $actorName !== ''
+                ? "Admin ({$actorName}): {$raw}"
+                : "Admin: {$raw}";
+        }
+
+        // Kasus E: Pengeluaran manual Admin tanpa keterangan
+        $actorName = trim((string) ($actor->name ?? ''));
+
+        return $actorName !== ''
+            ? "Pengeluaran Admin ({$actorName})"
+            : 'Pengeluaran Admin';
     }
 
     /**
@@ -174,7 +280,8 @@ class KartuPersediaanService
         }
 
         // C. Transaksi Keluar (Pengeluaran)
-        $keluarList = TransaksiKeluarPersediaan::where(function ($q) use ($item) {
+        $keluarList = TransaksiKeluarPersediaan::with('user')
+            ->where(function ($q) use ($item) {
                 $q->where('persediaan_id', $item->id)
                     ->orWhere(function ($sub) use ($item) {
                         $sub->where('kode_kategori', $item->kode_kategori)
@@ -185,6 +292,8 @@ class KartuPersediaanService
             ->orderBy('id', 'asc')
             ->get();
 
+        $matchedByKeluarId = self::resolveLegacyPermintaanMatches($item, $keluarList);
+
         foreach ($keluarList as $keluar) {
             $qtyTotal = (int) ($keluar->jumlah_keluar ?? 0);
             if ($qtyTotal <= 0) {
@@ -192,7 +301,7 @@ class KartuPersediaanService
             }
 
             $tgl = self::normalizeDate($keluar->tanggal_input ?: $keluar->created_at);
-            $ket = self::formatKeterangan($keluar->keterangan ?? null);
+            $ket = self::formatKeluarKeterangan($keluar, $matchedByKeluarId[$keluar->id] ?? null);
             $fifoGroups = $fifoEnabled ? $keluar->getFifoPriceGroups() : [];
 
             if (count($fifoGroups) > 1) {
@@ -408,6 +517,169 @@ class KartuPersediaanService
         }
 
         return $cards;
+    }
+
+    /**
+     * Cocokkan transaksi keluar yang keterangan-nya kosong atau belum memuat tujuan
+     * dengan data PermintaanPersediaan yang sudah disetujui secara 1-to-1.
+     *
+     * @param iterable<int, TransaksiKeluarPersediaan> $keluarList
+     * @return array<int, array{date: string, qty: int, nama: string, tujuan: string, used: bool}>
+     */
+    private static function resolveLegacyPermintaanMatches(Persediaan $item, iterable $keluarList): array
+    {
+        if (!Schema::hasTable('permintaan_persediaan')) {
+            return [];
+        }
+
+        $needsMatching = false;
+        foreach ($keluarList as $keluar) {
+            $raw = trim((string) ($keluar->keterangan ?? ''));
+            if ($raw === '') {
+                $needsMatching = true;
+                break;
+            }
+            if (
+                preg_match('/^(?:Disetujui otomatis dari\s+)?Permintaan Pegawai\s*[:\-]\s*(.+)$/i', $raw, $m)
+                && !str_contains($m[1], '(')
+            ) {
+                $needsMatching = true;
+                break;
+            }
+        }
+
+        if (!$needsMatching) {
+            return [];
+        }
+
+        $approvedStatuses = ['disetujui', 'disetujui_admin', 'selesai'];
+        $candidates = [];
+
+        if (Schema::hasTable('detail_permintaan_persediaan')) {
+            $details = DetailPermintaanPersediaan::with('permintaanPersediaan.user')
+                ->where(function ($q) use ($item) {
+                    $q->where('persediaan_id', $item->id);
+                    if (!empty($item->kode_barang)) {
+                        $q->orWhere(function ($sub) use ($item) {
+                            $sub->whereNull('persediaan_id')
+                                ->where('kode_barang', $item->kode_barang);
+                        });
+                    }
+                })
+                ->whereHas('permintaanPersediaan', function ($q) use ($approvedStatuses) {
+                    $q->whereIn('status', $approvedStatuses);
+                })
+                ->orderBy('id', 'asc')
+                ->get();
+
+            foreach ($details as $detail) {
+                $perm = $detail->permintaanPersediaan;
+                if (!$perm) {
+                    continue;
+                }
+                $qty = (int) ($detail->jumlah_disetujui ?? $detail->jumlah_diminta ?? 0);
+                if ($qty <= 0) {
+                    continue;
+                }
+                $candidates[] = self::buildPermintaanCandidate($perm, $qty);
+            }
+        }
+
+        $singleQuery = PermintaanPersediaan::with('user')
+            ->whereIn('status', $approvedStatuses)
+            ->where(function ($q) use ($item) {
+                $q->where('persediaan_id', $item->id);
+                if (!empty($item->kode_barang)) {
+                    $q->orWhere(function ($sub) use ($item) {
+                        $sub->whereNull('persediaan_id')
+                            ->where('kode_barang', $item->kode_barang);
+                    });
+                }
+            })
+            ->orderBy('id', 'asc');
+
+        if (Schema::hasTable('detail_permintaan_persediaan')) {
+            $singleQuery->doesntHave('items');
+        }
+
+        foreach ($singleQuery->get() as $perm) {
+            $qty = (int) ($perm->jumlah_disetujui ?? $perm->jumlah_diminta ?? 0);
+            if ($qty <= 0) {
+                continue;
+            }
+            $candidates[] = self::buildPermintaanCandidate($perm, $qty);
+        }
+
+        if (empty($candidates)) {
+            return [];
+        }
+
+        $matchedByKeluarId = [];
+
+        // Pass 1: Cocokkan transaksi keluar yang sudah bertanda Permintaan Pegawai untuk memperkaya tujuan
+        foreach ($keluarList as $keluar) {
+            $raw = trim((string) ($keluar->keterangan ?? ''));
+            if ($raw === '' || !preg_match('/^(?:Disetujui otomatis dari\s+)?Permintaan Pegawai\s*[:\-]\s*(.+)$/i', $raw)) {
+                continue;
+            }
+
+            $tgl = self::normalizeDate($keluar->tanggal_input ?: $keluar->created_at);
+            $qtyTotal = (int) ($keluar->jumlah_keluar ?? 0);
+
+            foreach ($candidates as $idx => $cand) {
+                if (
+                    !$cand['used']
+                    && $cand['date'] === $tgl
+                    && $cand['qty'] === $qtyTotal
+                    && $cand['nama'] !== ''
+                    && stripos($raw, $cand['nama']) !== false
+                ) {
+                    $candidates[$idx]['used'] = true;
+                    $matchedByKeluarId[$keluar->id] = $candidates[$idx];
+                    break;
+                }
+            }
+        }
+
+        // Pass 2: Cocokkan transaksi keluar legacy dengan keterangan kosong
+        foreach ($keluarList as $keluar) {
+            $raw = trim((string) ($keluar->keterangan ?? ''));
+            if ($raw !== '') {
+                continue;
+            }
+
+            $tgl = self::normalizeDate($keluar->tanggal_input ?: $keluar->created_at);
+            $qtyTotal = (int) ($keluar->jumlah_keluar ?? 0);
+
+            foreach ($candidates as $idx => $cand) {
+                if (!$cand['used'] && $cand['date'] === $tgl && $cand['qty'] === $qtyTotal) {
+                    $candidates[$idx]['used'] = true;
+                    $matchedByKeluarId[$keluar->id] = $candidates[$idx];
+                    break;
+                }
+            }
+        }
+
+        return $matchedByKeluarId;
+    }
+
+    /**
+     * @return array{date: string, qty: int, nama: string, tujuan: string, used: bool}
+     */
+    private static function buildPermintaanCandidate(PermintaanPersediaan $perm, int $qty): array
+    {
+        $namaUser = trim((string) ($perm->user?->name ?? ''));
+        $namaLengkap = trim((string) ($perm->nama_lengkap ?? ''));
+        $nama = $namaUser !== '' ? $namaUser : ($namaLengkap !== '' ? $namaLengkap : 'Pegawai');
+        $tujuan = trim((string) (preg_replace('/\s+/', ' ', (string) ($perm->tujuan_penggunaan ?? '')) ?? ''));
+
+        return [
+            'date'   => self::normalizeDate($perm->tanggal_penerimaan ?: $perm->updated_at ?: $perm->tanggal_permintaan),
+            'qty'    => $qty,
+            'nama'   => $nama,
+            'tujuan' => $tujuan,
+            'used'   => false,
+        ];
     }
 
     private static function normalizeDate(mixed $value): string

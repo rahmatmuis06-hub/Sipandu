@@ -206,12 +206,19 @@ class KartuPersediaanSheet implements FromArray, WithTitle, ShouldAutoSize, With
                     $sheet->mergeCells('A8:K8');
                     $sheet->getStyle('A8')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                 } else {
+                    $sheet->getStyle("A8:J{$this->lastDataRow}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
                     $sheet->getStyle("A8:B{$this->lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                     $sheet->getStyle("D8:F{$this->lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                    $sheet->getStyle("K8:K{$this->lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                     $sheet->getStyle("G8:J{$this->lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
                     $sheet->getStyle("D8:J{$this->lastDataRow}")->getNumberFormat()->setFormatCode('#,##0');
+                    $sheet->getStyle("K8:K{$this->lastDataRow}")->getAlignment()
+                        ->setHorizontal(Alignment::HORIZONTAL_LEFT)
+                        ->setVertical(Alignment::VERTICAL_CENTER)
+                        ->setWrapText(true);
                 }
+
+                $sheet->getColumnDimension('K')->setAutoSize(false);
+                $sheet->getColumnDimension('K')->setWidth(34);
 
                 // Signature styling
                 $nameRow = $this->signTopRow + 5;

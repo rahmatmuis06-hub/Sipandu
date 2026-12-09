@@ -989,15 +989,19 @@ class AdminPersediaanController extends Controller
     /** INDEX - Tampilkan daftar transaksi keluar */
     public function transaksiKeluar(Request $request)
     {
-        $query = TransaksiKeluarPersediaan::with('persediaan');
+        $query = TransaksiKeluarPersediaan::with(['persediaan', 'user']);
 
         // Search
         if ($request->filled('search')) {
-            $query->where(function ($q) use ($request) {
+            $hasKeteranganCol = \Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'keterangan');
+            $query->where(function ($q) use ($request, $hasKeteranganCol) {
                 $q->where('kode_barang', 'like', '%' . $request->search . '%')
                     ->orWhere('nama_barang', 'like', '%' . $request->search . '%')
                     ->orWhere('kode_kategori', 'like', '%' . $request->search . '%')
                     ->orWhere('kategori', 'like', '%' . $request->search . '%');
+                if ($hasKeteranganCol) {
+                    $q->orWhere('keterangan', 'like', '%' . $request->search . '%');
+                }
             });
         }
 
@@ -1084,8 +1088,13 @@ class AdminPersediaanController extends Controller
             'keterangan' => 'nullable|string|max:500',
         ]);
 
+        \App\Services\KartuPersediaanService::ensureKeteranganColumn();
+
+        $keterangan = isset($validated['keterangan']) ? trim((string) $validated['keterangan']) : null;
+        $keterangan = $keterangan !== '' ? $keterangan : null;
+
         try {
-            DB::transaction(function () use ($validated) {
+            DB::transaction(function () use ($validated, $keterangan) {
                 $persediaan = isset($validated['persediaan_id'])
                     ? Persediaan::lockForUpdate()->find($validated['persediaan_id'])
                     : Persediaan::where('kode_kategori', $validated['kode_kategori'] ?? '')
@@ -1113,7 +1122,7 @@ class AdminPersediaanController extends Controller
                     'total'         => $fifo['total_nilai'],
                     'batch_alokasi' => $fifo['alokasi'],
                     'user_id'       => auth()->id(),
-                    'keterangan'    => $validated['keterangan'] ?? null,
+                    'keterangan'    => $keterangan,
                 ]);
                 $trxKeluar->preserveExplicitTotal = true;
                 $trxKeluar->save();
@@ -1203,8 +1212,16 @@ class AdminPersediaanController extends Controller
             'keterangan' => 'nullable|string|max:500',
         ]);
 
+        \App\Services\KartuPersediaanService::ensureKeteranganColumn();
+
+        $keteranganUpdate = $transaksiKeluar->keterangan;
+        if (array_key_exists('keterangan', $validated)) {
+            $trimmedKeterangan = trim((string) ($validated['keterangan'] ?? ''));
+            $keteranganUpdate = $trimmedKeterangan !== '' ? $trimmedKeterangan : null;
+        }
+
         try {
-            DB::transaction(function () use ($validated, $transaksiKeluar) {
+            DB::transaction(function () use ($validated, $transaksiKeluar, $keteranganUpdate) {
                 $persediaanLama = $transaksiKeluar->persediaan_id
                     ? Persediaan::lockForUpdate()->find($transaksiKeluar->persediaan_id)
                     : Persediaan::where('kode_kategori', $transaksiKeluar->kode_kategori)
@@ -1252,7 +1269,7 @@ class AdminPersediaanController extends Controller
                     'harga'         => $fifo['harga_satuan'],
                     'total'         => $fifo['total_nilai'],
                     'batch_alokasi' => $fifo['alokasi'],
-                    'keterangan'    => array_key_exists('keterangan', $validated) ? $validated['keterangan'] : $transaksiKeluar->keterangan,
+                    'keterangan'    => $keteranganUpdate,
                 ]);
                 $transaksiKeluar->preserveExplicitTotal = true;
                 $transaksiKeluar->save();
@@ -1602,10 +1619,12 @@ class AdminPersediaanController extends Controller
 
     public function reviewPermintaan(Request $request, $id)
     {
+        \App\Services\KartuPersediaanService::ensureKeteranganColumn();
+
         try {
             DB::beginTransaction();
 
-            $permintaan = PermintaanPersediaan::with(['items.persediaan', 'persediaan'])
+            $permintaan = PermintaanPersediaan::with(['items.persediaan', 'persediaan', 'user'])
                 ->whereKey($id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -1715,7 +1734,7 @@ class AdminPersediaanController extends Controller
                                 $transaksiData['batch_alokasi'] = json_encode($fifo['alokasi']);
                             }
                             if ($hasKeteranganCol) {
-                                $transaksiData['keterangan'] = 'Disetujui otomatis dari Permintaan Pegawai: ' . ($permintaan->user->name ?? $permintaan->nama_lengkap ?? 'Pegawai');
+                                $transaksiData['keterangan'] = \App\Services\KartuPersediaanService::buildPermintaanKeterangan($permintaan);
                             }
 
                             DB::table('transaksi_keluar_persediaan')->insert($transaksiData);
@@ -1792,7 +1811,7 @@ class AdminPersediaanController extends Controller
                         $transaksiData['batch_alokasi'] = json_encode($fifo['alokasi']);
                     }
                     if (\Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'keterangan')) {
-                        $transaksiData['keterangan'] = 'Disetujui otomatis dari Permintaan Pegawai: ' . ($permintaan->user->name ?? $permintaan->nama_lengkap ?? 'Pegawai');
+                        $transaksiData['keterangan'] = \App\Services\KartuPersediaanService::buildPermintaanKeterangan($permintaan);
                     }
 
                     DB::table('transaksi_keluar_persediaan')->insert($transaksiData);

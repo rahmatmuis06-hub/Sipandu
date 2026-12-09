@@ -110,17 +110,17 @@
             <thead>
                 <tr>
                     <th rowspan="2" style="width: 4%;">No</th>
-                    <th rowspan="2" style="width: 10.5%;">Tanggal</th>
-                    <th rowspan="2" style="width: 13.5%;">Uraian</th>
-                    <th colspan="3" style="width: 20%;">Jumlah Barang yang<br>Diterima/Dikeluarkan/Sisa</th>
-                    <th rowspan="2" style="width: 10%;">Harga<br>Satuan</th>
+                    <th rowspan="2" style="width: 9.5%;">Tanggal</th>
+                    <th rowspan="2" style="width: 11.5%;">Uraian</th>
+                    <th colspan="3" style="width: 18.5%;">Jumlah Barang yang<br>Diterima/Dikeluarkan/Sisa</th>
+                    <th rowspan="2" style="width: 9.5%;">Harga<br>Satuan</th>
                     <th colspan="3" style="width: 28%;">Harga Barang yang<br>Diterima/Dikeluarkan/Sisa</th>
-                    <th rowspan="2" style="width: 14%;">Ket</th>
+                    <th rowspan="2" style="width: 19%;">Ket</th>
                 </tr>
                 <tr>
-                    <th style="width: 6.5%;">Masuk</th>
-                    <th style="width: 6.5%;">Keluar</th>
-                    <th style="width: 7%;">Sisa</th>
+                    <th style="width: 6%;">Masuk</th>
+                    <th style="width: 6%;">Keluar</th>
+                    <th style="width: 6.5%;">Sisa</th>
                     <th style="width: 9.5%;">Bertambah</th>
                     <th style="width: 9.5%;">Berkurang</th>
                     <th style="width: 9%;">Sisa</th>
@@ -152,7 +152,7 @@
                         <td class="text-right">{{ $row['bertambah'] !== null ? number_format($row['bertambah'], 0, ',', '.') : '' }}</td>
                         <td class="text-right">{{ $row['berkurang'] !== null ? ($row['berkurang'] > 0 ? number_format($row['berkurang'], 0, ',', '.') : '-') : '-' }}</td>
                         <td class="text-right">{{ $row['sisa_nilai'] > 0 ? number_format($row['sisa_nilai'], 0, ',', '.') : '-' }}</td>
-                        <td class="text-center">{{ $row['ket'] }}</td>
+                        <td class="text-left" style="font-size: 7.5pt; line-height: 1.25;">{{ $row['ket'] }}</td>
                     </tr>
                 @empty
                     <tr>
