@@ -7,16 +7,47 @@ use App\Models\PeminjamanGedung;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class SuratPerjanjianSewaService
 {
+    /**
+     * Pastikan kolom status pada peminjaman_gedung tidak dibatasi ENUM sempit di MySQL/MariaDB.
+     * JANGAN dipanggil di dalam DB::transaction() atau setelah DB::beginTransaction().
+     */
+    public static function ensureStatusColumnFlexible(): void
+    {
+        try {
+            if (!Schema::hasTable('peminjaman_gedung')) {
+                return;
+            }
+
+            $driver = DB::connection()->getDriverName();
+            if (!in_array($driver, ['mysql', 'mariadb'], true)) {
+                return;
+            }
+
+            $cols = DB::select("SHOW COLUMNS FROM peminjaman_gedung LIKE 'status'");
+            if (!empty($cols)) {
+                $type = strtolower((string) ($cols[0]->Type ?? ''));
+                if (str_starts_with($type, 'enum(')) {
+                    DB::statement("ALTER TABLE peminjaman_gedung MODIFY COLUMN status VARCHAR(50) NOT NULL DEFAULT 'pending'");
+                }
+            }
+        } catch (\Throwable $e) {
+            // Abaikan bila DB user tidak memiliki hak ALTER TABLE saat runtime
+        }
+    }
+
     /**
      * Pastikan kolom metadata Surat Perjanjian Sewa tersedia pada tabel peminjaman_gedung.
      * JANGAN dipanggil di dalam DB::transaction() atau setelah DB::beginTransaction().
      */
     public static function ensureSuratPerjanjianColumns(): void
     {
+        self::ensureStatusColumnFlexible();
+
         try {
             if (!Schema::hasTable('peminjaman_gedung')) {
                 return;

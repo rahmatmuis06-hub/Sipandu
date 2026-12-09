@@ -101,6 +101,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/laporan/download-aset-tetap-excel', [KepalaBPMPController::class, 'downloadLaporanAsetTetapExcel'])->name('laporan.download-aset-tetap-excel');
             Route::get('/laporan/download-sarpras', [KepalaBPMPController::class, 'downloadLaporanSarpras'])->name('laporan.download-sarpras');
             Route::get('/laporan/download-lengkap', [KepalaBPMPController::class, 'downloadLaporanLengkap'])->name('laporan.download-lengkap');
+            Route::get('/laporan-peminjaman-gedung', [KepalaBPMPController::class, 'laporanPeminjamanGedung'])->name('laporan-peminjaman-gedung');
+            Route::get('/laporan-peminjaman-gedung/download', [KepalaBPMPController::class, 'downloadLaporanPeminjamanGedung'])->name('laporan-peminjaman-gedung.download');
         });
 
     // ──────────────────────────────────────────────────────────────────
@@ -149,6 +151,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/transaksi-keluar', [KasubagController::class, 'transaksiKeluar'])->name('transaksi-keluar');
             Route::get('/laporan-transaksi-keluar', [KasubagController::class, 'laporanTransaksiKeluar'])->name('laporan-transaksi-keluar');
             Route::get('/laporan-transaksi-keluar/pdf', [KasubagController::class, 'exportLaporanTransaksiKeluarPdf'])->name('laporan-transaksi-keluar.pdf');
+            Route::get('/laporan-peminjaman-gedung', [KasubagController::class, 'laporanPeminjamanGedung'])->name('laporan-peminjaman-gedung');
+            Route::get('/laporan-peminjaman-gedung/download', [KasubagController::class, 'downloadLaporanPeminjamanGedung'])->name('laporan-peminjaman-gedung.download');
 
             //PENGATURAN AKUN
             Route::get('/pengaturan-akun', [AuthController::class, 'showProfile'])->name('pengaturan-akun');

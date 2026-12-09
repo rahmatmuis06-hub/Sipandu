@@ -442,6 +442,12 @@
                     'icon' => 'fas fa-file-invoice',
                     'route' => 'kasubag.laporan-transaksi-keluar*',
                 ],
+                [
+                    'href' => route('kasubag.laporan-peminjaman-gedung'),
+                    'label' => 'Laporan Peminjaman Gedung',
+                    'icon' => 'fas fa-file-invoice-dollar',
+                    'route' => 'kasubag.laporan-peminjaman-gedung*',
+                ],
 
                 [
                     'href' => route('kasubag.pengaturan-akun'),
@@ -467,6 +473,12 @@
                     'label' => 'Laporan BMN',
                     'icon' => 'fas fa-chart-bar',
                     'route' => 'kepalabpmp.laporan',
+                ],
+                [
+                    'href' => route('kepalabpmp.laporan-peminjaman-gedung'),
+                    'label' => 'Laporan Peminjaman Gedung',
+                    'icon' => 'fas fa-building',
+                    'route' => 'kepalabpmp.laporan-peminjaman-gedung*',
                 ],
                 [
                     'label' => 'Download Laporan',

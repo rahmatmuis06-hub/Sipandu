@@ -22,6 +22,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use App\Services\LaporanPeminjamanGedungService;
 use App\Services\PersediaanBatchService;
 use App\Services\SuratPerjanjianSewaService;
 
@@ -158,7 +159,7 @@ class KasubagController extends Controller
     public function persetujuanPeminjamanGedung(Request $request)
     {
         $query = PeminjamanGedung::with(['user', 'reviewer', 'gedung'])
-            ->whereIn('status', ['diteruskan_kasubag', 'disetujui_kasubag'])
+            ->whereIn('status', ['diteruskan_kasubag', 'dalam_review', 'disetujui_kasubag', 'disetujui'])
             ->orderBy('diteruskan_ke_kasubag_date', 'desc');
 
         if ($request->filled('search')) {
@@ -176,62 +177,80 @@ class KasubagController extends Controller
     public function approveByKasubag(Request $request, PeminjamanGedung $peminjaman)
     {
         $request->validate(['komentar' => 'nullable|string|max:1000']);
+        SuratPerjanjianSewaService::ensureStatusColumnFlexible();
 
-        $result = DB::transaction(function () use ($request, $peminjaman) {
-            $locked = PeminjamanGedung::whereKey($peminjaman->id)->lockForUpdate()->firstOrFail();
+        try {
+            $result = DB::transaction(function () use ($request, $peminjaman) {
+                $locked = PeminjamanGedung::whereKey($peminjaman->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->status !== 'diteruskan_kasubag') {
-                return [
-                    'ok' => false,
-                    'message' => 'Peminjaman belum diteruskan ke Kasubag atau sudah diproses sebelumnya (' . $locked->status . ')!',
-                ];
-            }
+                if (!in_array($locked->status, ['diteruskan_kasubag', 'dalam_review'], true)) {
+                    return [
+                        'ok' => false,
+                        'message' => 'Peminjaman belum diteruskan ke Kasubag atau sudah diproses sebelumnya (' . $locked->status . ')!',
+                    ];
+                }
 
-            $locked->update([
-                'status' => 'disetujui_kasubag',
-                'approved_by_kasubag_id' => auth()->id(),
-                'approved_by_kasubag_date' => now(),
-                'tanggal_approval' => now(),
-                'komentar' => $request->komentar
-            ]);
+                $locked->update([
+                    'status' => 'disetujui_kasubag',
+                    'approved_by_kasubag_id' => auth()->id(),
+                    'approved_by_kasubag_date' => now(),
+                    'tanggal_approval' => now(),
+                    'komentar' => $request->komentar
+                ]);
 
-            return ['ok' => true, 'message' => 'Peminjaman berhasil disetujui!'];
-        });
+                return ['ok' => true, 'message' => 'Peminjaman berhasil disetujui!'];
+            });
 
-        return response()->json([
-            'success' => $result['ok'],
-            'message' => $result['message']
-        ], $result['ok'] ? 200 : 400);
+            return response()->json([
+                'success' => $result['ok'],
+                'message' => $result['message']
+            ], $result['ok'] ? 200 : 400);
+        } catch (\Throwable $e) {
+            \Log::error('Approve Gedung Error: ' . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal menyetujui peminjaman: ' . $e->getMessage(),
+            ], 500);
+        }
     }
 
     public function rejectByKasubag(Request $request, PeminjamanGedung $peminjaman)
     {
         $request->validate(['komentar' => 'required|string|max:1000']);
+        SuratPerjanjianSewaService::ensureStatusColumnFlexible();
 
-        $result = DB::transaction(function () use ($request, $peminjaman) {
-            $locked = PeminjamanGedung::whereKey($peminjaman->id)->lockForUpdate()->firstOrFail();
+        try {
+            $result = DB::transaction(function () use ($request, $peminjaman) {
+                $locked = PeminjamanGedung::whereKey($peminjaman->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->status !== 'diteruskan_kasubag') {
-                return [
-                    'ok' => false,
-                    'message' => 'Peminjaman belum diteruskan ke Kasubag atau sudah diproses sebelumnya (' . $locked->status . ')!',
-                ];
-            }
+                if (!in_array($locked->status, ['diteruskan_kasubag', 'dalam_review'], true)) {
+                    return [
+                        'ok' => false,
+                        'message' => 'Peminjaman belum diteruskan ke Kasubag atau sudah diproses sebelumnya (' . $locked->status . ')!',
+                    ];
+                }
 
-            $locked->update([
-                'status' => 'ditolak',
-                'approved_by_kasubag_id' => auth()->id(),
-                'approved_by_kasubag_date' => now(),
-                'komentar' => $request->komentar
-            ]);
+                $locked->update([
+                    'status' => 'ditolak',
+                    'approved_by_kasubag_id' => auth()->id(),
+                    'approved_by_kasubag_date' => now(),
+                    'komentar' => $request->komentar
+                ]);
 
-            return ['ok' => true, 'message' => 'Peminjaman berhasil ditolak!'];
-        });
+                return ['ok' => true, 'message' => 'Peminjaman berhasil ditolak!'];
+            });
 
-        return response()->json([
-            'success' => $result['ok'],
-            'message' => $result['message']
-        ], $result['ok'] ? 200 : 400);
+            return response()->json([
+                'success' => $result['ok'],
+                'message' => $result['message']
+            ], $result['ok'] ? 200 : 400);
+        } catch (\Throwable $e) {
+            \Log::error('Reject Gedung Error: ' . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal menolak peminjaman: ' . $e->getMessage(),
+            ], 500);
+        }
     }
 
     public function downloadSurat(PeminjamanGedung $peminjaman)
@@ -1164,5 +1183,32 @@ class KasubagController extends Controller
         $fileName = 'Laporan_Transaksi_Keluar_' . ucfirst($sumber) . '_' . ucfirst($mode) . '_' . date('Ymd_His') . '.pdf';
 
         return $pdf->download($fileName);
+    }
+
+    /**
+     * Laporan Peminjaman Gedung dengan filter rentang tanggal (Kasubag).
+     */
+    public function laporanPeminjamanGedung(Request $request)
+    {
+        $data = array_merge(LaporanPeminjamanGedungService::buildWebData($request), [
+            'pageTitle'         => 'Laporan Peminjaman Gedung (Kasubag)',
+            'filterAction'      => route('kasubag.laporan-peminjaman-gedung'),
+            'downloadAction'    => route('kasubag.laporan-peminjaman-gedung.download'),
+            'previewSuratRoute' => 'kasubag.peminjaman-gedung.surat-perjanjian',
+        ]);
+
+        return view('adminsarpras.laporan_peminjaman_gedung', $data);
+    }
+
+    /**
+     * Download Laporan Peminjaman Gedung PDF (Kasubag).
+     */
+    public function downloadLaporanPeminjamanGedung(Request $request)
+    {
+        $pdfData = LaporanPeminjamanGedungService::buildPdfData($request);
+        $pdf = Pdf::loadView('adminsarpras.pdf_laporan_peminjaman', $pdfData)
+            ->setPaper('A4', 'landscape');
+
+        return $pdf->download($pdfData['filename']);
     }
 }

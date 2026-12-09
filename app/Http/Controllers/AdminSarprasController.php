@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Validation\Rule;
+use App\Services\LaporanPeminjamanGedungService;
 use App\Services\SuratPerjanjianSewaService;
 use Carbon\Carbon;
 use App\Models\{
@@ -851,6 +852,8 @@ class AdminSarprasController extends Controller
     // Action: Teruskan ke Kasubag
     public function forwardToKasubag(Request $request, PeminjamanGedung $peminjaman)
     {
+        SuratPerjanjianSewaService::ensureStatusColumnFlexible();
+
         try {
             // ✅ CEK AUTH DULU
             if (!auth()->check()) {
@@ -906,6 +909,8 @@ class AdminSarprasController extends Controller
     // Action: Tolak oleh Admin
     public function rejectByAdmin(Request $request, PeminjamanGedung $peminjaman)
     {
+        SuratPerjanjianSewaService::ensureStatusColumnFlexible();
+
         try {
             if (!auth()->check()) {
                 return response()->json(['success' => false, 'message' => 'Belum login'], 401);
@@ -955,6 +960,8 @@ class AdminSarprasController extends Controller
     // Action: Update Peminjaman (Edit Modal)
     public function updatePeminjaman(Request $request, $id)
     {
+        SuratPerjanjianSewaService::ensureStatusColumnFlexible();
+
         try {
             if (!auth()->check()) {
                 return response()->json(['success' => false, 'message' => 'Belum login'], 401);
@@ -1004,104 +1011,14 @@ class AdminSarprasController extends Controller
 
     public function laporanPeminjamanGedung(Request $request)
     {
-        // Query utama
-        $query = PeminjamanGedung::with(['user', 'gedung', 'reviewer', 'approver'])
-            ->select(
-                'id',
-                'user_id',
-                'gedung_id',
-                'nama_lengkap',
-                'instansi_lembaga',
-                'tanggal_pinjam',
-                'tanggal_kembali',
-                'jam_mulai',
-                'jam_selesai',
-                'status',
-                'komentar',
-                'total_pembayaran',
-                'surat_path',
-                'lama_peminjaman_hari',
-                'created_at'
-            );
+        $data = array_merge(LaporanPeminjamanGedungService::buildWebData($request), [
+            'pageTitle'         => 'Laporan Peminjaman Gedung',
+            'filterAction'      => route('adminsarpras.laporan-peminjaman-gedung'),
+            'downloadAction'    => route('adminsarpras.laporan.peminjaman.download'),
+            'previewSuratRoute' => 'adminsarpras.peminjaman.generate-surat',
+        ]);
 
-        // Filters
-        if ($request->filled('search')) {
-            $query->where(function ($q) use ($request) {
-                $q->where('nama_lengkap', 'like', '%' . $request->search . '%')
-                    ->orWhere('instansi_lembaga', 'like', '%' . $request->search . '%')
-                    ->orWhere('tujuan_penggunaan', 'like', '%' . $request->search . '%');
-            });
-        }
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
-
-        $peminjaman = $query->latest('tanggal_pinjam')->paginate(10);
-
-        // ✅ SEMUA STATS DIHITUNG DI SINI
-        $stats = [
-            'total_peminjaman' => PeminjamanGedung::count(),
-            'sedang_dipinjam' => PeminjamanGedung::whereIn('status', ['disetujui', 'dipinjam'])->count(),
-            'terlambat' => PeminjamanGedung::where('status', 'terlambat')->count(),
-            'disetujui' => PeminjamanGedung::where('status', 'disetujui')->count(),
-            'pending' => PeminjamanGedung::whereIn('status', ['pending', 'dalam_review'])->count(),
-            'ditolak' => PeminjamanGedung::where('status', 'ditolak')->count(),
-            'total_pembayaran' => (float) PeminjamanGedung::sum('total_pembayaran'),
-            'rata_rata_hari' => (int) PeminjamanGedung::avg('lama_peminjaman_hari'),
-        ];
-
-        $donutData = [
-            'total' => $stats['total_peminjaman'],
-            'disetujui' => $stats['disetujui'],
-            'pending' => $stats['pending'],
-            'ditolak' => $stats['ditolak'],
-            'disetujui_pct' => $stats['total_peminjaman'] > 0 ? round(($stats['disetujui'] / $stats['total_peminjaman']) * 100) : 0,
-            'pending_pct' => $stats['total_peminjaman'] > 0 ? round(($stats['pending'] / $stats['total_peminjaman']) * 100) : 0,
-            'ditolak_pct' => $stats['total_peminjaman'] > 0 ? round(($stats['ditolak'] / $stats['total_peminjaman']) * 100) : 0,
-        ];
-
-        // Status bulan ini
-        $bulanIniQuery = PeminjamanGedung::whereYear('tanggal_pinjam', now()->year)
-            ->whereMonth('tanggal_pinjam', now()->month);
-        $statusBulanIni = [
-            'disetujui' => $bulanIniQuery->where('status', 'disetujui')->count(),
-            'pending' => $bulanIniQuery->clone()->whereIn('status', ['pending', 'dalam_review'])->count(),
-            'ditolak' => $bulanIniQuery->clone()->where('status', 'ditolak')->count(),
-            'total' => $bulanIniQuery->count()
-        ];
-
-        // Persentase approval
-        $total = $stats['total_peminjaman'] ?: 1;
-        $stats['persentase_approval'] = round(($stats['disetujui'] / $total) * 100);
-
-        // Trend data 6 bulan terakhir
-        $trendData = [];
-        for ($i = 5; $i >= 0; $i--) {
-            $bulan = now()->subMonths($i);
-            $count = PeminjamanGedung::whereYear('tanggal_pinjam', $bulan->year)
-                ->whereMonth('tanggal_pinjam', $bulan->month)
-                ->count();
-            $maxCount = PeminjamanGedung::whereYear('tanggal_pinjam', '>=', now()->subMonths(6)->year)
-                ->whereMonth('tanggal_pinjam', '>=', now()->subMonths(6)->month)
-                ->count();
-            $height = $maxCount > 0 ? ($count / $maxCount) * 100 : 0;
-
-            $trendData[] = [
-                'val' => $count,
-                'height' => $height,
-                'label' => $bulan->locale('id')->isoFormat('MMM'),
-                'isGreen' => false
-            ];
-        }
-
-        return view('adminsarpras.laporan_peminjaman_gedung', compact(
-            'peminjaman',
-            'stats',
-            'statusBulanIni',
-            'trendData',
-            'donutData'
-        ));
+        return view('adminsarpras.laporan_peminjaman_gedung', $data);
     }
 
     /**
@@ -1516,33 +1433,11 @@ class AdminSarprasController extends Controller
      */
     public function downloadLaporanPeminjaman(Request $request)
     {
-        $query = PeminjamanGedung::with(['gedung']);
-
-        // Terapkan filter yang sama dengan tampilan web
-        if ($request->filled('search')) {
-            $query->where(function ($q) use ($request) {
-                $q->where('nama_lengkap', 'like', '%' . $request->search . '%')
-                    ->orWhere('instansi_lembaga', 'like', '%' . $request->search . '%')
-                    ->orWhere('tujuan_penggunaan', 'like', '%' . $request->search . '%');
-            });
-        }
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
-
-        // Ambil semua data tanpa pagination untuk di-print
-        $peminjaman = $query->latest('tanggal_pinjam')->get();
-
-        // Hitung total pendapatan dari laporan yang diunduh
-        $totalPendapatan = $peminjaman->whereIn('status', ['disetujui', 'disetujui_kasubag', 'dipinjam'])->sum('total_pembayaran');
-
-        // Buat PDF
-        $pdf = Pdf::loadView('adminsarpras.pdf_laporan_peminjaman', compact('peminjaman', 'totalPendapatan'))
+        $pdfData = LaporanPeminjamanGedungService::buildPdfData($request);
+        $pdf = Pdf::loadView('adminsarpras.pdf_laporan_peminjaman', $pdfData)
             ->setPaper('A4', 'landscape');
 
-        // Kembalikan file untuk di-download
-        return $pdf->download('Laporan_Peminjaman_Gedung_' . now()->format('Y-m-d') . '.pdf');
+        return $pdf->download($pdfData['filename']);
     }
 
     /**

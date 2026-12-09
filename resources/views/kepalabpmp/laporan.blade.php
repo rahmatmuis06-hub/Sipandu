@@ -117,6 +117,10 @@
                     <div class="dl-icon" style="background:linear-gradient(135deg,#0ea5e9,#0284c7)"><i class="fas fa-file-pdf"></i></div>
                     <div class="dl-info"><span class="dl-title">Laporan Sarpras (PDF)</span><span class="dl-desc">Gedung, kerusakan & peminjaman gedung</span></div>
                 </a>
+                <a href="{{ route('kepalabpmp.laporan-peminjaman-gedung.download', ['tanggal_mulai' => $startDate->format('Y-m-d'), 'tanggal_akhir' => $endDate->format('Y-m-d')]) }}" class="download-btn">
+                    <div class="dl-icon" style="background:linear-gradient(135deg,#4f46e5,#4338ca)"><i class="fas fa-building"></i></div>
+                    <div class="dl-info"><span class="dl-title">Laporan Peminjaman Gedung (PDF)</span><span class="dl-desc">Rekap peminjaman & PNBP sesuai rentang</span></div>
+                </a>
                 <a href="{{ route('kepalabpmp.laporan.download-aset-tetap-excel', ['start_date' => $startDate->format('Y-m-d'), 'end_date' => $endDate->format('Y-m-d')]) }}" class="download-btn">
                     <div class="dl-icon" style="background:linear-gradient(135deg,#10b981,#059669)"><i class="fas fa-file-excel"></i></div>
                     <div class="dl-info"><span class="dl-title">Master Aset (Excel)</span><span class="dl-desc">Seluruh data master baris per baris inventaris</span></div>

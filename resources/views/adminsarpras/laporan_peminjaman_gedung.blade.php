@@ -111,6 +111,34 @@
   }
   .btn-unduh:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(79,111,255,.45); }
 
+  /* FILTER BAR */
+  .filter-card {
+    background: var(--surface); border-radius: var(--radius); border: 1px solid var(--border);
+    padding: 18px 20px; margin-bottom: 20px;
+  }
+  .filter-grid {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;
+  }
+  .filter-field { display: flex; flex-direction: column; gap: 5px; min-width: 150px; }
+  .filter-field.grow { flex: 1; min-width: 200px; }
+  .filter-field label { font-size: 11.5px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: .5px; }
+  .filter-input {
+    padding: 9px 12px; border-radius: 10px; border: 1.5px solid var(--border);
+    background: var(--bg); font-family: inherit; font-size: 13px; color: var(--text); outline: none;
+  }
+  .filter-input:focus { border-color: var(--blue); background: #fff; }
+  .btn-filter {
+    padding: 10px 18px; border-radius: 10px; border: none; background: var(--blue);
+    color: #fff; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .btn-filter:hover { background: var(--blue-dark); }
+  .btn-reset {
+    padding: 9px 14px; border-radius: 10px; border: 1.5px solid var(--border);
+    background: var(--surface); color: #64748B; font-size: 13px; font-weight: 600;
+    text-decoration: none; display: inline-flex; align-items: center;
+  }
+  .btn-reset:hover { background: var(--bg); color: var(--text); }
+
   /* STATS */
   .stats-grid-4 { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; margin-bottom: 16px; }
   .stats-grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; margin-bottom: 20px; }
@@ -244,23 +272,29 @@
 </head>
 <body>
 @php
-// ✅ FIXED GLOBAL STATUS HELPER - PHP 7.4+ Compatible
-function getStatusBadge($status) {
+$resolveStatusBadge = function (?string $status): array {
     $badges = [
-        'disetujui' => ['class' => 'status-disetujui', 'text' => '✅ Disetujui'],
-        'pending' => ['class' => 'status-pending', 'text' => '⏳ Pending'],
-        'dalam_review' => ['class' => 'status-pending', 'text' => '🔍 Dalam Review'],
-        'dipinjam' => ['class' => 'status-disetujui', 'text' => '📍 Dipinjam'],
-        'ditolak' => ['class' => 'status-ditolak', 'text' => '❌ Ditolak'],
-        'terlambat' => ['class' => 'status-ditolak', 'text' => '⚠️ Terlambat']
+        'disetujui'          => ['class' => 'status-disetujui', 'text' => 'Disetujui'],
+        'disetujui_kasubag'  => ['class' => 'status-disetujui', 'text' => 'Disetujui Kasubag'],
+        'selesai'            => ['class' => 'status-disetujui', 'text' => 'Selesai'],
+        'dipinjam'           => ['class' => 'status-disetujui', 'text' => 'Dipinjam'],
+        'pending'            => ['class' => 'status-pending', 'text' => 'Pending'],
+        'dalam_review'       => ['class' => 'status-pending', 'text' => 'Dalam Review'],
+        'diteruskan_kasubag' => ['class' => 'status-pending', 'text' => 'Diteruskan Kasubag'],
+        'ditolak'            => ['class' => 'status-ditolak', 'text' => 'Ditolak'],
+        'terlambat'          => ['class' => 'status-ditolak', 'text' => 'Terlambat'],
+        'dibatalkan'         => ['class' => 'status-ditolak', 'text' => 'Dibatalkan'],
     ];
-    
-    if (isset($badges[$status])) {
-        return $badges[$status];
-    }
-    
-    return ['class' => 'status-pending', 'text' => '⏳ Pending'];
-}
+
+    return $badges[$status] ?? ['class' => 'status-pending', 'text' => ucfirst(str_replace('_', ' ', $status ?? 'Pending'))];
+};
+
+$pageTitle = $pageTitle ?? 'Laporan Peminjaman Gedung';
+$filterAction = $filterAction ?? route('adminsarpras.laporan-peminjaman-gedung');
+$downloadAction = $downloadAction ?? route('adminsarpras.laporan.peminjaman.download');
+$previewSuratRoute = $previewSuratRoute ?? null;
+$activeFilters = $filters ?? [];
+$periodeLabel = $periodeLabel ?? 'Semua Periode';
 @endphp
 @include('partials.sidebar')
 
@@ -285,17 +319,56 @@ function getStatusBadge($status) {
     <!-- Header -->
     <div class="page-top">
       <div>
-        <h1>Laporan Peminjaman</h1>
-        <p>Analisis lengkap peminjaman Gedung</p>
+        <h1>{{ $pageTitle }}</h1>
+        <p>Rekap peminjaman gedung & PNBP &bull; Periode: <strong>{{ $periodeLabel }}</strong></p>
       </div>
-      <a href="{{ route('adminsarpras.laporan.peminjaman.download', request()->query()) }}" class="btn-unduh" style="text-decoration: none;">
+      <a href="{{ $downloadAction . (request()->getQueryString() ? '?' . request()->getQueryString() : '') }}" class="btn-unduh" style="text-decoration: none;">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="white"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-        Unduh Laporan
+        Unduh Laporan PDF
       </a>
     </div>
 
+    <!-- FILTER RENTANG TANGGAL -->
+    <form class="filter-card" method="GET" action="{{ $filterAction }}">
+      <div class="filter-grid">
+        <div class="filter-field">
+          <label for="tanggal_mulai">Dari Tanggal</label>
+          <input type="date" id="tanggal_mulai" name="tanggal_mulai" class="filter-input" value="{{ $activeFilters['tanggal_mulai'] ?? request('tanggal_mulai') }}">
+        </div>
+        <div class="filter-field">
+          <label for="tanggal_akhir">Sampai Tanggal</label>
+          <input type="date" id="tanggal_akhir" name="tanggal_akhir" class="filter-input" value="{{ $activeFilters['tanggal_akhir'] ?? request('tanggal_akhir') }}">
+        </div>
+        <div class="filter-field">
+          <label for="filter_status">Status</label>
+          <select id="filter_status" name="status" class="filter-input">
+            <option value="">Semua Status</option>
+            <option value="menunggu" {{ ($activeFilters['status'] ?? request('status')) === 'menunggu' ? 'selected' : '' }}>Menunggu</option>
+            <option value="disetujui" {{ ($activeFilters['status'] ?? request('status')) === 'disetujui' ? 'selected' : '' }}>Disetujui / Selesai</option>
+            <option value="ditolak" {{ ($activeFilters['status'] ?? request('status')) === 'ditolak' ? 'selected' : '' }}>Ditolak</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="status_pembayaran">Pembayaran</label>
+          <select id="status_pembayaran" name="status_pembayaran" class="filter-input">
+            <option value="">Semua</option>
+            <option value="lunas" {{ ($activeFilters['status_pembayaran'] ?? request('status_pembayaran')) === 'lunas' ? 'selected' : '' }}>Lunas</option>
+            <option value="belum_lunas" {{ ($activeFilters['status_pembayaran'] ?? request('status_pembayaran')) === 'belum_lunas' ? 'selected' : '' }}>Belum Lunas</option>
+          </select>
+        </div>
+        <div class="filter-field grow">
+          <label for="search">Pencarian</label>
+          <input type="text" id="search" name="search" class="filter-input" placeholder="Cari pemohon, instansi, atau gedung..." value="{{ $activeFilters['search'] ?? request('search') }}">
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button type="submit" class="btn-filter">Terapkan Filter</button>
+          <a href="{{ $filterAction }}" class="btn-reset">Reset</a>
+        </div>
+      </div>
+    </form>
+
     <!-- STAT ROW 1 - DYNAMIC -->
-    <div class="stats-grid-3">
+    <div class="stats-grid-4">
       <div class="stat-card">
         <div class="stat-header">
           <div class="stat-icon ic-blue">
@@ -304,7 +377,7 @@ function getStatusBadge($status) {
           <span class="stat-label-sm">Total Peminjaman</span>
         </div>
         <div class="stat-value" style="color:var(--blue)">{{ $stats['total_peminjaman'] }}</div>
-        <div class="stat-sub">Keseluruhan</div>
+        <div class="stat-sub">Periode {{ $periodeLabel }}</div>
         <div class="stat-trend trend-up">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M7 14l5-5 5 5z"/></svg>
           {{ number_format($stats['total_peminjaman']) }} transaksi
@@ -316,11 +389,25 @@ function getStatusBadge($status) {
           <div class="stat-icon ic-green">
             <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>
           </div>
-          <span class="stat-label-sm">Sedang Dipinjam</span>
+          <span class="stat-label-sm">Disetujui / Aktif</span>
         </div>
-        <div class="stat-value" style="color:var(--green)">{{ $stats['sedang_dipinjam'] }}</div>
+        <div class="stat-value" style="color:var(--green)">{{ $stats['disetujui'] ?? $stats['sedang_dipinjam'] }}</div>
         <div class="stat-sub">{{ $stats['persentase_approval'] ?? 0 }}% dari total</div>
         <div class="stat-trend trend-neu">— {{ $stats['sedang_dipinjam'] }} aktif</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-header">
+          <div class="stat-icon ic-purple">
+            <svg viewBox="0 0 24 24"><path d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z"/></svg>
+          </div>
+          <span class="stat-label-sm">Pendapatan / PNBP</span>
+        </div>
+        <div class="stat-value" style="color:var(--purple); font-size:21px;">Rp {{ number_format($stats['total_pendapatan'] ?? 0, 0, ',', '.') }}</div>
+        <div class="stat-sub">Lunas: Rp {{ number_format($stats['total_lunas'] ?? 0, 0, ',', '.') }}</div>
+        <div class="stat-trend" style="color:var(--amber);">
+          Belum Lunas: Rp {{ number_format($stats['total_belum_lunas'] ?? 0, 0, ',', '.') }}
+        </div>
       </div>
 
       <div class="stat-card">
@@ -333,7 +420,7 @@ function getStatusBadge($status) {
         <div class="stat-value" style="color:var(--red)">{{ $stats['terlambat'] }}</div>
         <div class="stat-sub">Perlu tindakan</div>
         <div class="stat-trend" style="color:var(--green)">
-          ✓ {{ $stats['total_peminjaman'] - $stats['terlambat'] }} tepat waktu
+          ✓ {{ max(0, ($stats['total_peminjaman'] ?? 0) - ($stats['terlambat'] ?? 0)) }} tepat waktu
         </div>
       </div>
     </div>
@@ -473,48 +560,85 @@ function getStatusBadge($status) {
           </div>
         </div>
       </div>
+    </div>
 
       <!-- TABLE PEMINJAMAN - DYNAMIC -->
-    <div class="tab-panel active" id="tab-pinjam">
-      <table>
-        <thead>
-          <tr>
-            <th><span class="id-badge">ID</span></th><th>Pemohon</th><th>Gedung</th><th>Tanggal Pinjam</th><th>Status</th><th>Total Bayar</th><th>Aksi</th>
-          </tr>
-        </thead>
-        <tbody>
-          @forelse($peminjaman as $item)
-          <tr>
-            <td><span class="id-badge">PG-{{ str_pad($item->id, 3, '0', STR_PAD_LEFT) }}</span></td>
-            <td><strong>{{ $item->nama_lengkap }}</strong><br><small>{{ $item->instansi_lembaga }}</small></td>
-            <td>{{ $item->gedung->nama_gedung ?? '—' }}<br><small>{{ $item->tanggal_pinjam->locale('id')->isoFormat('D MMM YYYY') }}</small></td>
-            <td>
-              <strong>{{ $item->tanggal_pinjam->locale('id')->isoFormat('D MMM') }}</strong><br>
-              <small>{{ $item->jam_mulai }} - {{ $item->jam_selesai }}</small>
-            </td>
-            <td>
-              @php 
-                $statusBadge = getStatusBadge($item->status);
-              @endphp
-              <span class="status-badge {{ $statusBadge['class'] }}">{{ $statusBadge['text'] }}</span>
-            </td>
-            <td>Rp {{ number_format($item->total_pembayaran ?? 0, 0, ',', '.') }}</td>
-            <td>
-              <a href="{{ route('adminsarpras.download-surat', $item->id) }}" class="action-btn" title="Download Surat">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="#94A3B8">
-                  <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>
-                </svg>
-              </a>
-            </td>
-          </tr>
-          @empty
-          <tr>
-            <td colspan="7" class="text-center py-8" style="color:var(--muted)">Belum ada data peminjaman</td>
-          </tr>
-          @endforelse
-        </tbody>
-      </table>
-  </div>
+    <div class="tab-card">
+      <div class="tab-panel active" id="tab-pinjam">
+        <table>
+          <thead>
+            <tr>
+              <th><span class="id-badge">ID</span></th>
+              <th>Pemohon</th>
+              <th>Gedung</th>
+              <th>Tanggal Pinjam</th>
+              <th>Status</th>
+              <th>Status Bayar</th>
+              <th>Total Bayar</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            @forelse($peminjaman as $item)
+            <tr>
+              <td><span class="id-badge">PG-{{ str_pad($item->id, 3, '0', STR_PAD_LEFT) }}</span></td>
+              <td><strong>{{ $item->nama_lengkap }}</strong><br><small>{{ $item->instansi_lembaga }}</small></td>
+              <td>{{ $item->gedung->nama_gedung ?? $item->nama_fasilitas ?? '—' }}<br><small>{{ $item->tanggal_pinjam->locale('id')->isoFormat('D MMM YYYY') }}</small></td>
+              <td>
+                <strong>{{ $item->tanggal_pinjam->locale('id')->isoFormat('D MMM') }} - {{ ($item->tanggal_kembali ?? $item->tanggal_pinjam)->locale('id')->isoFormat('D MMM Y') }}</strong><br>
+                <small>{{ $item->jam_mulai ? \Carbon\Carbon::parse($item->jam_mulai)->format('H:i') : '08:00' }} - {{ $item->jam_selesai ? \Carbon\Carbon::parse($item->jam_selesai)->format('H:i') : '17:00' }}</small>
+              </td>
+              <td>
+                @php
+                  $statusBadge = $resolveStatusBadge($item->status);
+                @endphp
+                <span class="status-badge {{ $statusBadge['class'] }}">{{ $statusBadge['text'] }}</span>
+              </td>
+              <td>
+                @if($item->status_pembayaran === 'lunas')
+                  <span class="status-badge status-disetujui">Lunas</span>
+                @else
+                  <span class="status-badge status-pending">Belum Lunas</span>
+                @endif
+              </td>
+              <td><strong>Rp {{ number_format($item->total_pembayaran ?? 0, 0, ',', '.') }}</strong></td>
+              <td>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  @if($previewSuratRoute)
+                    <a href="{{ route($previewSuratRoute, $item->id) }}" target="_blank" class="action-btn" title="Lihat Surat Perjanjian Sewa (PDF)" style="text-decoration:none;">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="#4F6FFF">
+                        <path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
+                      </svg>
+                    </a>
+                  @endif
+                  @if(!empty($item->surat_path) && auth()->user()?->role !== 'kepalabpmp')
+                    <a href="{{ auth()->user()?->role === 'kasubag' ? route('kasubag.download-surat', $item->id) : route('adminsarpras.download-surat', $item->id) }}" class="action-btn" title="Unduh Surat Permohonan">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="#64748B">
+                        <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>
+                      </svg>
+                    </a>
+                  @endif
+                  @if(!$previewSuratRoute && (empty($item->surat_path) || auth()->user()?->role === 'kepalabpmp'))
+                    <span style="color:var(--muted);">—</span>
+                  @endif
+                </div>
+              </td>
+            </tr>
+            @empty
+            <tr>
+              <td colspan="8" style="text-align:center; padding:32px; color:var(--muted);">Belum ada data peminjaman gedung pada rentang tanggal ini</td>
+            </tr>
+            @endforelse
+          </tbody>
+        </table>
+        <div class="table-footer">
+          <span>Menampilkan {{ $peminjaman->firstItem() ?? 0 }}–{{ $peminjaman->lastItem() ?? 0 }} dari {{ $peminjaman->total() }} data</span>
+          <div class="pagination">
+            {{ $peminjaman->appends(request()->query())->links() }}
+          </div>
+        </div>
+      </div>
+    </div>
 </main>
 
 <script>

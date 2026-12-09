@@ -7,6 +7,7 @@ use Carbon\Carbon;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\LaporanAsetTetapExport;
+use App\Services\LaporanPeminjamanGedungService;
 use Illuminate\Support\Facades\DB;
 
 // Models - Admin Persediaan
@@ -420,13 +421,13 @@ class KepalaBPMPController extends Controller
             'kerusakan' => Kerusakan::whereBetween('created_at', [$startDate, $endDate])
                 ->orderBy('created_at', 'desc')->get(),
             'peminjaman_gedung' => PeminjamanGedung::with(['gedung', 'user'])
-                ->whereBetween('created_at', [$startDate, $endDate])
-                ->orderBy('created_at', 'desc')->get(),
+                ->whereBetween('tanggal_pinjam', [$startDate->toDateString(), $endDate->toDateString()])
+                ->orderBy('tanggal_pinjam', 'desc')->get(),
             'stats' => [
                 'total_gedung' => Gedung::count(),
                 'gedung_tersedia' => Gedung::where('ketersediaan', 'Tersedia')->count(),
                 'total_kerusakan' => Kerusakan::whereBetween('created_at', [$startDate, $endDate])->count(),
-                'total_peminjaman_gedung' => PeminjamanGedung::whereBetween('created_at', [$startDate, $endDate])->count(),
+                'total_peminjaman_gedung' => PeminjamanGedung::whereBetween('tanggal_pinjam', [$startDate->toDateString(), $endDate->toDateString()])->count(),
             ],
         ];
 
@@ -499,6 +500,33 @@ class KepalaBPMPController extends Controller
 
         $pdf = Pdf::loadView('kepalabpmp.exports.laporan_lengkap', $data)->setPaper('a4', 'landscape');
         return $pdf->download('Laporan-Lengkap-SIPANDU-' . now()->format('Y-m-d') . '.pdf');
+    }
+
+    /**
+     * Laporan Peminjaman Gedung dengan filter rentang tanggal (Kepala BPMP).
+     */
+    public function laporanPeminjamanGedung(Request $request)
+    {
+        $data = array_merge(LaporanPeminjamanGedungService::buildWebData($request), [
+            'pageTitle'         => 'Laporan Peminjaman Gedung (Kepala BPMP)',
+            'filterAction'      => route('kepalabpmp.laporan-peminjaman-gedung'),
+            'downloadAction'    => route('kepalabpmp.laporan-peminjaman-gedung.download'),
+            'previewSuratRoute' => null,
+        ]);
+
+        return view('adminsarpras.laporan_peminjaman_gedung', $data);
+    }
+
+    /**
+     * Download Laporan Peminjaman Gedung PDF (Kepala BPMP).
+     */
+    public function downloadLaporanPeminjamanGedung(Request $request)
+    {
+        $pdfData = LaporanPeminjamanGedungService::buildPdfData($request);
+        $pdf = Pdf::loadView('adminsarpras.pdf_laporan_peminjaman', $pdfData)
+            ->setPaper('A4', 'landscape');
+
+        return $pdf->download($pdfData['filename']);
     }
 
     /**

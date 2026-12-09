@@ -2,6 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
+<meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Persetujuan Peminjaman Gedung - Dashboard Kasubag</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -272,6 +273,29 @@
   </div>
 </div>
 
+<!-- Decision Modal (Setujui / Tolak) -->
+<div id="kasubagDecisionModal" class="modal-overlay">
+  <div class="modal-container" style="max-width: 480px;">
+    <div class="modal-header" style="padding-bottom: 16px;">
+      <h2 class="modal-title" id="decisionModalTitle">Setujui Peminjaman Gedung</h2>
+      <button class="modal-close" type="button" onclick="closeDecisionModal()">&times;</button>
+    </div>
+    <form id="kasubagDecisionForm" class="modal-body">
+      <input type="hidden" id="decisionPeminjamanId">
+      <input type="hidden" id="decisionActionType">
+      <p id="decisionHint" style="font-size: 13px; color: var(--gray-600); line-height: 1.5; margin-bottom: 14px;"></p>
+      <div style="margin-bottom: 18px;">
+        <label id="decisionLabel" for="decisionKomentar" style="display:block; font-size:13px; font-weight:600; color:var(--gray-800); margin-bottom:6px;">Catatan / Komentar (Opsional)</label>
+        <textarea id="decisionKomentar" rows="3" style="width:100%; padding:10px 12px; border:1px solid var(--gray-200); border-radius:10px; font-family:inherit; font-size:13.5px; resize:vertical;" placeholder="Tulis catatan persetujuan atau alasan penolakan..."></textarea>
+      </div>
+      <div class="modal-actions" style="border-top: 1px solid var(--gray-200); padding-top: 16px;">
+        <button type="button" class="btn btn-detail" onclick="closeDecisionModal()">Batal</button>
+        <button type="submit" id="decisionSubmitBtn" class="btn btn-approve">Setujui Sekarang</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <main class="main">
   <div class="page-header">
     <div class="page-header-icon">
@@ -493,54 +517,108 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('detailModal').addEventListener('click', function(e) {
         if (e.target === this) closeModal();
     });
+    document.getElementById('kasubagDecisionModal').addEventListener('click', function(e) {
+        if (e.target === this) closeDecisionModal();
+    });
+    document.getElementById('kasubagDecisionForm').addEventListener('submit', submitKasubagDecision);
 });
 
-function approvePeminjaman(id) {
-    if (confirm('Apakah Anda yakin ingin menyetujui peminjaman ini?')) {
-        const komentar = prompt('Masukkan komentar (opsional):');
-        
-        fetch(`/kasubag/peminjaman-gedung/${id}/approve`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-            },
-            body: JSON.stringify({ komentar: komentar || '' })
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                location.reload();
-            } else {
-                alert('Error: ' + data.message);
-            }
-        });
+function openDecisionModal(id, action) {
+    closeModal();
+    document.getElementById('decisionPeminjamanId').value = id;
+    document.getElementById('decisionActionType').value = action;
+
+    const titleEl = document.getElementById('decisionModalTitle');
+    const hintEl = document.getElementById('decisionHint');
+    const labelEl = document.getElementById('decisionLabel');
+    const inputEl = document.getElementById('decisionKomentar');
+    const submitBtn = document.getElementById('decisionSubmitBtn');
+
+    inputEl.value = '';
+    if (action === 'approve') {
+        titleEl.textContent = 'Setujui Peminjaman Gedung';
+        hintEl.textContent = 'Setelah disetujui, tanda tangan digital Kepala BPMP akan otomatis terpasang pada Surat Perjanjian Sewa.';
+        labelEl.textContent = 'Catatan / Komentar (Opsional)';
+        inputEl.required = false;
+        submitBtn.className = 'btn btn-approve';
+        submitBtn.textContent = 'Setujui Sekarang';
+    } else {
+        titleEl.textContent = 'Tolak Peminjaman Gedung';
+        hintEl.textContent = 'Permintaan yang ditolak tidak dapat diproses lagi menjadi Surat Perjanjian Sewa.';
+        labelEl.textContent = 'Alasan Penolakan (Wajib)';
+        inputEl.required = true;
+        submitBtn.className = 'btn btn-reject';
+        submitBtn.textContent = 'Tolak Permintaan';
     }
+
+    submitBtn.disabled = false;
+    document.getElementById('kasubagDecisionModal').style.display = 'flex';
+}
+
+function closeDecisionModal() {
+    document.getElementById('kasubagDecisionModal').style.display = 'none';
+}
+
+function approvePeminjaman(id) {
+    openDecisionModal(id, 'approve');
 }
 
 function rejectPeminjaman(id) {
-    const komentar = prompt('Alasan penolakan (wajib):');
-    if (!komentar) return;
-    
-    fetch(`/kasubag/peminjaman-gedung/${id}/reject`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-        },
-        body: JSON.stringify({ komentar: komentar })
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
+    openDecisionModal(id, 'reject');
+}
+
+async function submitKasubagDecision(e) {
+    e.preventDefault();
+    const id = document.getElementById('decisionPeminjamanId').value;
+    const action = document.getElementById('decisionActionType').value;
+    const komentar = document.getElementById('decisionKomentar').value.trim();
+    const submitBtn = document.getElementById('decisionSubmitBtn');
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+    if (action === 'reject' && !komentar) {
+        alert('Alasan penolakan wajib diisi.');
+        return;
+    }
+
+    const originalLabel = submitBtn.textContent;
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Memproses...';
+
+    try {
+        const response = await fetch(`/kasubag/peminjaman-gedung/${id}/${action}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfToken
+            },
+            body: JSON.stringify({ komentar })
+        });
+
+        let data = {};
+        try {
+            data = await response.json();
+        } catch (parseErr) {
+            data = { success: false, message: `Server mengembalikan status ${response.status}` };
+        }
+
+        if (response.ok && data.success) {
             location.reload();
         } else {
-            alert('Error: ' + data.message);
+            const firstErr = data?.errors ? Object.values(data.errors)[0][0] : (data?.message || 'Gagal memproses persetujuan.');
+            alert('Error: ' + firstErr);
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalLabel;
         }
-    });
+    } catch (err) {
+        console.error('Decision error:', err);
+        alert('Terjadi kesalahan koneksi saat memproses persetujuan.');
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalLabel;
+    }
 }
 </script>
 
-<meta name="csrf-token" content="{{ csrf_token() }}">
 </body>
 </html>
