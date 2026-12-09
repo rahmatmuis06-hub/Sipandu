@@ -241,6 +241,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/laporan-data-persediaan', [AdminPersediaanController::class, 'laporanDataPersediaan'])->name('laporan-data-persediaan');
             Route::get('/laporan-data-persediaan/pdf', [AdminPersediaanController::class, 'downloadLaporanDataPersediaan'])->name('laporan-data-persediaan.pdf');
             Route::get('/laporan-data-persediaan/excel', [AdminPersediaanController::class, 'downloadLaporanDataPersediaanExcel'])->name('laporan-data-persediaan.excel');
+            Route::get('/laporan-data-persediaan/kartu-persediaan/pdf', [AdminPersediaanController::class, 'downloadKartuPersediaanPdf'])->name('kartu-persediaan.pdf');
+            Route::get('/laporan-data-persediaan/kartu-persediaan/excel', [AdminPersediaanController::class, 'downloadKartuPersediaanExcel'])->name('kartu-persediaan.excel');
             Route::get('/laporan-permintaan-persediaan', [AdminPersediaanController::class, 'laporanPermintaanPersediaan'])->name('laporan-permintaan-persediaan');
             Route::get('/laporan-transaksi-masuk', [AdminPersediaanController::class, 'laporanTransaksiMasuk'])->name('laporan-transaksi-masuk');
             Route::get('/laporan-transaksi-masuk/pdf', [AdminPersediaanController::class, 'downloadLaporanTransaksiMasuk'])->name('laporan-transaksi-masuk.pdf');

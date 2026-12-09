@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\KartuPersediaanExport;
 use App\Exports\LaporanDataPersediaanExport;
 use App\Exports\PersediaanTemplateExport;
 use App\Imports\PersediaanImport;
@@ -9,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Barryvdh\DomPDF\Facade\Pdf as PDF;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -27,6 +29,7 @@ use App\Models\{
 };
 use App\Services\BarangLainnyaUnitService;
 use App\Services\CancelledArchiveService;
+use App\Services\KartuPersediaanService;
 use App\Services\PersediaanBatchService;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -2539,6 +2542,22 @@ class AdminPersediaanController extends Controller
         $bulanSelesai = $data['bulanSelesai'];
         $hasMonthFilter = $data['hasMonthFilter'];
         $periodeLabel = $data['periodeLabel'];
+        $tahunOptions = KartuPersediaanService::getAvailableYears();
+        $kartuBarangOptions = collect($monthlyRecaps)
+            ->flatMap(fn ($recap) => $recap['items'] ?? collect())
+            ->unique('id')
+            ->sortBy('nama_barang', SORT_NATURAL | SORT_FLAG_CASE)
+            ->map(fn ($row) => [
+                'id'               => (int) $row->id,
+                'kode_kategori'    => $row->kode_kategori,
+                'kode_barang'      => $row->kode_barang,
+                'kode_unik_barang' => $row->kode_unik_barang,
+                'nama_barang'      => $row->nama_barang,
+                'satuan'           => $row->satuan,
+                'kategori'         => $row->kategori,
+            ])
+            ->values()
+            ->all();
 
         return view('adminpersediian.laporan_data_persediaan', compact(
             'monthlyRecaps',
@@ -2547,7 +2566,9 @@ class AdminPersediaanController extends Controller
             'bulanMulai',
             'bulanSelesai',
             'hasMonthFilter',
-            'periodeLabel'
+            'periodeLabel',
+            'tahunOptions',
+            'kartuBarangOptions'
         ));
     }
 
@@ -2590,6 +2611,93 @@ class AdminPersediaanController extends Controller
         return Excel::download(
             new LaporanDataPersediaanExport($data['monthlyRecaps'], $data['periodeLabel']),
             $filename
+        );
+    }
+
+    /**
+     * Siapkan payload Kartu Persediaan (per barang atau semua barang) untuk PDF & Excel.
+     *
+     * @return array{cards: array<int, array<string, mixed>>, signers: array<string, mixed>, tahun: ?int, baseName: string}
+     */
+    private function resolveKartuPersediaanPayload(Request $request): array
+    {
+        $tahunParam = trim((string) $request->input('tahun', ''));
+        $tahun = null;
+        if ($tahunParam !== '' && strtolower($tahunParam) !== 'all') {
+            if (!ctype_digit($tahunParam) || (int) $tahunParam < 2000 || (int) $tahunParam > 2100) {
+                abort(422, 'Parameter tahun tidak valid.');
+            }
+            $tahun = (int) $tahunParam;
+        }
+
+        if ($request->filled('persediaan_id') && $request->input('persediaan_id') !== 'all') {
+            $item = Persediaan::findOrFail($request->input('persediaan_id'));
+            $items = collect([$item]);
+            $slug = Str::slug($item->nama_barang ?: $item->kode_barang, '_');
+            $baseName = 'Kartu_Persediaan_' . ($slug !== '' ? $slug : 'Barang_' . $item->id) . '_' . ($tahun ?: 'Semua_Tahun');
+        } else {
+            $query = Persediaan::where(function ($w) {
+                $w->where('kode_kategori', '!=', 'BLN')->orWhereNull('kode_kategori');
+            });
+
+            $kodeKategori = $request->filled('kode_kategori')
+                ? $request->input('kode_kategori')
+                : ($request->filled('kategori') ? $request->input('kategori') : null);
+            if ($kodeKategori) {
+                $query->where('kode_kategori', $kodeKategori);
+            }
+
+            if ($request->filled('search')) {
+                $search = trim((string) $request->input('search'));
+                $query->where(function ($q) use ($search) {
+                    $q->where('nama_barang', 'like', "%{$search}%")
+                        ->orWhere('kode_unik_barang', 'like', "%{$search}%")
+                        ->orWhere('kode_barang', 'like', "%{$search}%")
+                        ->orWhere('kategori', 'like', "%{$search}%");
+                });
+            }
+
+            $items = $query->orderBy('nama_barang', 'asc')->orderBy('kode_barang', 'asc')->orderBy('id', 'asc')->get();
+            $baseName = 'Kartu_Persediaan_Semua_Barang_' . ($tahun ?: 'Semua_Tahun');
+        }
+
+        $cards = KartuPersediaanService::buildCardsForItems($items, $tahun);
+        $signers = KartuPersediaanService::resolveSigners(auth()->user());
+
+        return compact('cards', 'signers', 'tahun', 'baseName');
+    }
+
+    /**
+     * Download Kartu Persediaan PDF (per barang atau seluruh barang 1 halaman per barang).
+     */
+    public function downloadKartuPersediaanPdf(Request $request)
+    {
+        $payload = $this->resolveKartuPersediaanPayload($request);
+        if (empty($payload['cards'])) {
+            return back()->with('error', 'Tidak ada data barang persediaan untuk mencetak Kartu Persediaan.');
+        }
+
+        $pdf = PDF::loadView('adminpersediian.pdf_kartu_persediaan', [
+            'cards'   => $payload['cards'],
+            'signers' => $payload['signers'],
+        ])->setPaper('a4', 'portrait');
+
+        return $pdf->download($payload['baseName'] . '.pdf');
+    }
+
+    /**
+     * Download Kartu Persediaan Excel (.xlsx) per barang / multi-sheet semua barang.
+     */
+    public function downloadKartuPersediaanExcel(Request $request)
+    {
+        $payload = $this->resolveKartuPersediaanPayload($request);
+        if (empty($payload['cards'])) {
+            return back()->with('error', 'Tidak ada data barang persediaan untuk mengunduh Kartu Persediaan.');
+        }
+
+        return Excel::download(
+            new KartuPersediaanExport($payload['cards'], $payload['signers']),
+            $payload['baseName'] . '.xlsx'
         );
     }
 
