@@ -345,6 +345,12 @@
                     'route' => 'adminsarpras.data-gedung',
                 ],
                 [
+                    'href' => route('adminsarpras.daftar-peminjaman'),
+                    'label' => 'Peminjaman & Surat Sewa',
+                    'icon' => 'fas fa-file-signature',
+                    'route' => 'adminsarpras.daftar-peminjaman',
+                ],
+                [
                     'href' => route('adminsarpras.data-kerusakan'),
                     'label' => 'Data Kerusakan',
                     'icon' => 'fas fa-wrench',
@@ -355,6 +361,12 @@
                     'label' => 'Laporan Kerusakan',
                     'icon' => 'fas fa-file-alt',
                     'route' => 'adminsarpras.laporan-kerusakan',
+                ],
+                [
+                    'href' => route('adminsarpras.laporan-peminjaman-gedung'),
+                    'label' => 'Laporan Peminjaman Gedung',
+                    'icon' => 'fas fa-file-invoice-dollar',
+                    'route' => 'adminsarpras.laporan-peminjaman-gedung',
                 ],
 
 
@@ -393,6 +405,11 @@
                             'href' => route('kasubag.persetujuan-peminjaman-kendaraan'),
                             'label' => 'Peminjaman Kendaraan',
                             'route' => 'kasubag.persetujuan-peminjaman-kendaraan',
+                        ],
+                        [
+                            'href' => route('kasubag.persetujuan-peminjaman-gedung'),
+                            'label' => 'Peminjaman Gedung',
+                            'route' => 'kasubag.persetujuan-peminjaman-gedung',
                         ],
                     ],
                 ],

@@ -91,14 +91,18 @@ class SuratPerjanjianSewaTest extends TestCase
         $this->assertSame('Ketua Tim Pencegahan dan Pemberdayaan Masyarakat', $peminjaman->jabatan_pihak_kedua);
         $this->assertCount(2, $peminjaman->items_sewa);
 
-        // Halaman Admin Sarpras & Kasubag tampil baik dan memuat tombol baru
+        // Halaman Admin Sarpras & Kasubag tampil baik dan memuat tombol baru serta tautan sidebar
         $adminPage = $this->actingAs($adminSarpras)->get(route('adminsarpras.daftar-peminjaman'));
         $adminPage->assertOk();
+        $adminPage->assertSee('Peminjaman & Surat Sewa');
+        $adminPage->assertSee('Laporan Peminjaman Gedung');
         $adminPage->assertSee('+ Buat Surat Perjanjian Sewa');
         $adminPage->assertSee('Surat Sewa');
 
         $kasubagPage = $this->actingAs($kasubag)->get(route('kasubag.persetujuan-peminjaman-gedung'));
         $kasubagPage->assertOk();
+        $kasubagPage->assertSee('Peminjaman Gedung');
+        $kasubagPage->assertSee(route('kasubag.persetujuan-peminjaman-gedung'), false);
         $kasubagPage->assertSee('Preview Surat Sewa');
         $kasubagPage->assertSee('Andi Isna Arifandi');
 
