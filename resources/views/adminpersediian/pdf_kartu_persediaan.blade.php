@@ -5,12 +5,12 @@
     <title>Kartu Persediaan Barang - BPMP Provinsi Gorontalo</title>
     <style>
         @page {
-            margin: 14mm 14mm 14mm 14mm;
+            margin: 10mm 9mm 12mm 9mm;
             size: A4 portrait;
         }
         body {
             font-family: 'DejaVu Sans', Arial, Helvetica, sans-serif;
-            font-size: 9pt;
+            font-size: 8.5pt;
             color: #000000;
             margin: 0;
             padding: 0;
@@ -24,14 +24,14 @@
             font-size: 10.5pt;
             font-weight: bold;
             text-transform: uppercase;
-            margin-bottom: 14px;
+            margin-bottom: 12px;
             letter-spacing: 0.2px;
         }
         .meta-table {
             width: 100%;
             border-collapse: collapse;
             margin-bottom: 8px;
-            font-size: 9pt;
+            font-size: 8.5pt;
         }
         .meta-table td {
             border: none;
@@ -41,29 +41,51 @@
         .kartu-table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 8.3pt;
+            font-size: 7.2pt;
             table-layout: fixed;
         }
         .kartu-table th,
         .kartu-table td {
             border: 1px solid #000000;
-            padding: 4px 5px;
+            padding: 4px 3px;
             vertical-align: middle;
-            word-wrap: break-word;
+        }
+        .kartu-table thead {
+            display: table-header-group;
         }
         .kartu-table thead th {
             text-align: center;
             font-weight: bold;
             background-color: #ffffff;
+            font-size: 6.8pt;
+            line-height: 1.25;
+            padding: 4px 2px;
+        }
+        .kartu-table tbody tr {
+            page-break-inside: avoid;
         }
         .col-num td {
             text-align: center;
             font-weight: bold;
-            padding: 2px 4px;
+            padding: 2px 3px;
+            font-size: 7pt;
         }
         .text-center { text-align: center; }
         .text-left { text-align: left; }
         .text-right { text-align: right; }
+        .nowrap { white-space: nowrap; }
+        .wrap-text {
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+        .ket-cell {
+            text-align: left;
+            font-size: 6.8pt;
+            line-height: 1.3;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            padding: 4px 4px;
+        }
         .ttd-wrap {
             width: 100%;
             border-collapse: collapse;
@@ -98,8 +120,8 @@
 
         <table class="meta-table">
             <tr>
-                <td style="width: 17%; font-weight: bold;">Nama Barang</td>
-                <td style="width: 48%;">: <strong>{{ $item->nama_barang }}</strong></td>
+                <td style="width: 12%; font-weight: bold; white-space: nowrap;">Nama Barang</td>
+                <td style="width: 53%;">: <strong>{{ $item->nama_barang }}</strong></td>
                 <td style="width: 35%; text-align: right; font-size: 8pt; color: #333333;">
                     Kode: {{ $item->kode_unik_barang }} | Satuan: {{ $item->satuan ?? '-' }}
                 </td>
@@ -107,23 +129,36 @@
         </table>
 
         <table class="kartu-table">
+            <colgroup>
+                <col style="width: 4%;">
+                <col style="width: 9.8%;">
+                <col style="width: 11.5%;">
+                <col style="width: 6%;">
+                <col style="width: 6%;">
+                <col style="width: 5.5%;">
+                <col style="width: 9.2%;">
+                <col style="width: 10%;">
+                <col style="width: 10%;">
+                <col style="width: 10%;">
+                <col style="width: 18%;">
+            </colgroup>
             <thead>
                 <tr>
-                    <th rowspan="2" style="width: 4%;">No</th>
-                    <th rowspan="2" style="width: 9.5%;">Tanggal</th>
-                    <th rowspan="2" style="width: 11.5%;">Uraian</th>
-                    <th colspan="3" style="width: 18.5%;">Jumlah Barang yang<br>Diterima/Dikeluarkan/Sisa</th>
-                    <th rowspan="2" style="width: 9.5%;">Harga<br>Satuan</th>
-                    <th colspan="3" style="width: 28%;">Harga Barang yang<br>Diterima/Dikeluarkan/Sisa</th>
-                    <th rowspan="2" style="width: 19%;">Ket</th>
+                    <th rowspan="2" class="nowrap">No</th>
+                    <th rowspan="2" class="nowrap">Tanggal</th>
+                    <th rowspan="2" class="nowrap">Uraian</th>
+                    <th colspan="3">Jumlah Barang yang<br>Diterima / Dikeluarkan /<br>Sisa</th>
+                    <th rowspan="2">Harga<br>Satuan</th>
+                    <th colspan="3">Harga Barang yang<br>Diterima / Dikeluarkan / Sisa</th>
+                    <th rowspan="2" class="nowrap">Ket</th>
                 </tr>
                 <tr>
-                    <th style="width: 6%;">Masuk</th>
-                    <th style="width: 6%;">Keluar</th>
-                    <th style="width: 6.5%;">Sisa</th>
-                    <th style="width: 9.5%;">Bertambah</th>
-                    <th style="width: 9.5%;">Berkurang</th>
-                    <th style="width: 9%;">Sisa</th>
+                    <th class="nowrap">Masuk</th>
+                    <th class="nowrap">Keluar</th>
+                    <th class="nowrap">Sisa</th>
+                    <th class="nowrap">Bertambah</th>
+                    <th class="nowrap">Berkurang</th>
+                    <th class="nowrap">Sisa</th>
                 </tr>
                 <tr class="col-num">
                     <td>1</td>
@@ -142,17 +177,17 @@
             <tbody>
                 @forelse($card['rows'] as $row)
                     <tr>
-                        <td class="text-center">{{ $row['no'] }}</td>
-                        <td class="text-center">{{ $row['tanggal_display'] }}</td>
-                        <td class="text-left">{{ $row['uraian'] }}</td>
-                        <td class="text-center">{{ $row['masuk'] !== null ? number_format($row['masuk'], 0, ',', '.') : '' }}</td>
-                        <td class="text-center">{{ $row['keluar'] !== null ? number_format($row['keluar'], 0, ',', '.') : '' }}</td>
-                        <td class="text-center">{{ $row['sisa_qty'] > 0 ? number_format($row['sisa_qty'], 0, ',', '.') : '-' }}</td>
-                        <td class="text-right">{{ number_format($row['harga_satuan'] ?? 0, 0, ',', '.') }}</td>
-                        <td class="text-right">{{ $row['bertambah'] !== null ? number_format($row['bertambah'], 0, ',', '.') : '' }}</td>
-                        <td class="text-right">{{ $row['berkurang'] !== null ? ($row['berkurang'] > 0 ? number_format($row['berkurang'], 0, ',', '.') : '-') : '-' }}</td>
-                        <td class="text-right">{{ $row['sisa_nilai'] > 0 ? number_format($row['sisa_nilai'], 0, ',', '.') : '-' }}</td>
-                        <td class="text-left" style="font-size: 7.5pt; line-height: 1.25;">{{ $row['ket'] }}</td>
+                        <td class="text-center nowrap">{{ $row['no'] }}</td>
+                        <td class="text-center nowrap">{{ $row['tanggal_display'] }}</td>
+                        <td class="text-left wrap-text">{{ $row['uraian'] }}</td>
+                        <td class="text-center nowrap">{{ $row['masuk'] !== null ? number_format($row['masuk'], 0, ',', '.') : '' }}</td>
+                        <td class="text-center nowrap">{{ $row['keluar'] !== null ? number_format($row['keluar'], 0, ',', '.') : '' }}</td>
+                        <td class="text-center nowrap">{{ $row['sisa_qty'] > 0 ? number_format($row['sisa_qty'], 0, ',', '.') : '-' }}</td>
+                        <td class="text-right nowrap">{{ number_format($row['harga_satuan'] ?? 0, 0, ',', '.') }}</td>
+                        <td class="text-right nowrap">{{ $row['bertambah'] !== null ? number_format($row['bertambah'], 0, ',', '.') : '' }}</td>
+                        <td class="text-right nowrap">{{ $row['berkurang'] !== null ? ($row['berkurang'] > 0 ? number_format($row['berkurang'], 0, ',', '.') : '-') : '-' }}</td>
+                        <td class="text-right nowrap">{{ $row['sisa_nilai'] > 0 ? number_format($row['sisa_nilai'], 0, ',', '.') : '-' }}</td>
+                        <td class="ket-cell">{{ $row['ket'] }}</td>
                     </tr>
                 @empty
                     <tr>

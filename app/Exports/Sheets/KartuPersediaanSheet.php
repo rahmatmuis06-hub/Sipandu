@@ -3,7 +3,6 @@
 namespace App\Exports\Sheets;
 
 use Maatwebsite\Excel\Concerns\FromArray;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
@@ -12,7 +11,7 @@ use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Worksheet\MemoryDrawing;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 
-class KartuPersediaanSheet implements FromArray, WithTitle, ShouldAutoSize, WithEvents
+class KartuPersediaanSheet implements FromArray, WithTitle, WithEvents
 {
     /** @var array<string, mixed> */
     protected array $card;
@@ -68,11 +67,11 @@ class KartuPersediaanSheet implements FromArray, WithTitle, ShouldAutoSize, With
             'No',
             'Tanggal',
             'Uraian',
-            'Jumlah Barang yang Diterima/Dikeluarkan/Sisa',
+            'Jumlah Barang yang Diterima / Dikeluarkan / Sisa',
             '',
             '',
             'Harga Satuan',
-            'Harga Barang yang Diterima/Dikeluarkan/Sisa',
+            'Harga Barang yang Diterima / Dikeluarkan / Sisa',
             '',
             '',
             'Ket',
@@ -189,8 +188,8 @@ class KartuPersediaanSheet implements FromArray, WithTitle, ShouldAutoSize, With
                         'wrapText'   => true,
                     ],
                 ]);
-                $sheet->getRowDimension(5)->setRowHeight(28);
-                $sheet->getRowDimension(6)->setRowHeight(20);
+                $sheet->getRowDimension(5)->setRowHeight(36);
+                $sheet->getRowDimension(6)->setRowHeight(22);
 
                 // Table borders
                 $sheet->getStyle("A5:K{$this->lastDataRow}")->applyFromArray([
@@ -217,8 +216,23 @@ class KartuPersediaanSheet implements FromArray, WithTitle, ShouldAutoSize, With
                         ->setWrapText(true);
                 }
 
-                $sheet->getColumnDimension('K')->setAutoSize(false);
-                $sheet->getColumnDimension('K')->setWidth(34);
+                $colWidths = [
+                    'A' => 6,
+                    'B' => 13,
+                    'C' => 18,
+                    'D' => 10,
+                    'E' => 10,
+                    'F' => 10,
+                    'G' => 14,
+                    'H' => 15,
+                    'I' => 15,
+                    'J' => 15,
+                    'K' => 38,
+                ];
+                foreach ($colWidths as $col => $width) {
+                    $sheet->getColumnDimension($col)->setAutoSize(false);
+                    $sheet->getColumnDimension($col)->setWidth($width);
+                }
 
                 // Signature styling
                 $nameRow = $this->signTopRow + 5;

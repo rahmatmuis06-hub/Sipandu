@@ -431,13 +431,12 @@ class KartuPersediaanExportTest extends TestCase
         ]));
         $pdfRes->assertOk();
 
-        // Verifikasi halaman Transaksi Keluar memiliki input keterangan & menampilkan badge keterangan terformat
+        // Verifikasi halaman Transaksi Keluar memiliki input keterangan namun tidak menampilkan kolom Keterangan di tabel
         $keluarPage = $this->actingAs($admin)->get(route('adminpersediaan.transaksi-keluar'));
         $keluarPage->assertOk();
         $keluarPage->assertSee('name="keterangan"', false);
-        $keluarPage->assertSee('Admin (Imelda Zainudin): Distribusi Kearsipan');
-        $keluarPage->assertSee('Pengeluaran Admin (Imelda Zainudin)');
-        $keluarPage->assertSee('Permintaan Pegawai: Siti Aminah (Rapat evaluasi)');
+        $keluarPage->assertDontSee('<th>Keterangan</th>', false);
+        $keluarPage->assertDontSee('Pengeluaran Admin (Imelda Zainudin)');
     }
 
     public function test_pegawai_is_forbidden_from_downloading_kartu_persediaan(): void

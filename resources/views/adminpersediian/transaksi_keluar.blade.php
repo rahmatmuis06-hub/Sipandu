@@ -297,16 +297,11 @@
             <th>Satuan</th>
             <th>Harga</th>
             <th>Total</th>
-            <th>Keterangan</th>
             <th>Aksi</th>
           </tr>
         </thead>
         <tbody>
           @forelse($transaksi as $index => $item)
-          @php
-            $ketDisplay = \App\Services\KartuPersediaanService::formatKeluarKeterangan($item);
-            $isFromPegawai = str_starts_with($ketDisplay, 'Permintaan Pegawai:');
-          @endphp
           <tr data-id="{{ $item->id }}"
               data-tanggal_input="{{ $item->tanggal_input ? $item->tanggal_input->format('Y-m-d') : '' }}"
               data-kode_kategori="{{ $item->kode_kategori }}"
@@ -318,7 +313,6 @@
               data-harga="{{ $item->harga }}"
               data-total="{{ $item->total }}"
               data-keterangan="{{ $item->keterangan ?? '' }}"
-              data-keterangan_display="{{ $ketDisplay }}"
               data-fifo-groups='@json(!empty($fifoEnabled) ? $item->getFifoPriceGroups() : [])'>
               <td><strong>{{ $transaksi->firstItem() + $loop->index }}</strong></td>
               <td>{{ $item->tanggal_input_format ?? $item->tanggal_input }}</td>
@@ -330,14 +324,6 @@
               <td>{{ $item->satuan }}</td>
               <td class="font-mono">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled ?? false, 'column' => 'harga', 'mode' => 'web'])</td>
               <td class="font-mono font-semibold text-red-600">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled ?? false, 'column' => 'total', 'mode' => 'web'])</td>
-              <td title="{{ $ketDisplay }}" style="max-width: 240px;">
-                <span style="display:inline-block; margin-bottom:3px; padding:2px 8px; border-radius:999px; font-size:10px; font-weight:700; {{ $isFromPegawai ? 'background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE;' : 'background:#ECFDF5; color:#047857; border:1px solid #A7F3D0;' }}">
-                  {{ $isFromPegawai ? 'Permintaan Pegawai' : 'Admin' }}
-                </span>
-                <div style="font-size:12px; color:var(--text); line-height:1.35; word-break:break-word;">
-                  {{ Str::limit($ketDisplay, 45) }}
-                </div>
-              </td>
               <td>
                 <button onclick="openDetail({{ $item->id }})" class="action-btn" title="Detail">
                   <svg viewBox="0 0 24 24" fill="#4F6FFF"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
@@ -1171,7 +1157,6 @@
         harga: parseFloat(row.dataset.harga) || 0,
         total: parseFloat(row.dataset.total) || 0,
         satuan: row.dataset.satuan,
-        keterangan_display: row.dataset.keterangan_display || '-',
     };
 
     let fifoGroups = [];
@@ -1242,10 +1227,6 @@
         <div style="background:linear-gradient(135deg,#FEF2F2,#FEE2E2); border-radius:10px; padding:16px; border:1.5px solid #FECACA;">
           <div style="font-size:11px; color:var(--danger); font-weight:700; margin-bottom:6px; text-transform:uppercase; letter-spacing:.5px;">Total</div>
           <div style="font-size:22px; font-weight:800; color:var(--danger);">${formatRupiah(Math.round(d.total))}</div>
-        </div>
-        <div style="grid-column: 1 / -1; background:var(--bg); border-radius:10px; padding:16px;">
-          <div style="font-size:11px; color:var(--muted); font-weight:600; margin-bottom:6px; text-transform:uppercase; letter-spacing:.5px;">Keterangan / Sumber Pengeluaran</div>
-          <div style="font-size:14px; font-weight:700; color:var(--text); line-height:1.45;">${escapeHtml(d.keterangan_display)}</div>
         </div>
       </div>
       ${fifoSectionHtml}
