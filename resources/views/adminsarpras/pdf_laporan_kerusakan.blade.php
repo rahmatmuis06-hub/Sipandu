@@ -87,12 +87,13 @@
         <thead>
             <tr>
                 <th style="width: 3%;">No</th>
-                <th style="width: 12%;">Tanggal Input</th>
-                <th style="width: 20%;">Nama Barang</th>
-                <th style="width: 15%;">Kode Barang / NUP</th>
-                <th style="width: 15%;">Lokasi</th>
-                <th style="width: 10%;">Kondisi</th>
-                <th style="width: 25%;">Deskripsi / Catatan</th>
+                <th style="width: 10%;">Tanggal Input</th>
+                <th style="width: 18%;">Nama Barang</th>
+                <th style="width: 14%;">Kode Barang / NUP</th>
+                <th style="width: 14%;">Lokasi</th>
+                <th style="width: 9%;">Kondisi</th>
+                <th style="width: 13%;">Diinput Oleh</th>
+                <th style="width: 19%;">Deskripsi / Catatan</th>
             </tr>
         </thead>
         <tbody>
@@ -115,11 +116,12 @@
                         Rusak Berat
                     @endif
                 </td>
+                <td>{{ $item->nama_penginput }}</td>
                 <td>{{ $item->deskripsi ?? '-' }}</td>
             </tr>
             @empty
             <tr>
-                <td colspan="7" class="text-center">Tidak ada data kerusakan pada periode ini.</td>
+                <td colspan="8" class="text-center">Tidak ada data kerusakan pada periode ini.</td>
             </tr>
             @endforelse
         </tbody>

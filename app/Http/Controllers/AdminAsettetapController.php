@@ -135,8 +135,11 @@ class AdminAsettetapController extends Controller
             $fotoPath = $request->file('foto')->store('kerusakan_photos', 'public');
         }
 
+        \App\Models\Kerusakan::ensureUserIdColumn();
+
         // Catat ke tabel master Kerusakan
         \App\Models\Kerusakan::create([
+            'user_id' => Auth::id(),
             'tanggal_input' => $validated['tanggal_input'],
             'nama_barang' => $aset->nama_barang,
             'kode_barang' => $aset->kode_barang,

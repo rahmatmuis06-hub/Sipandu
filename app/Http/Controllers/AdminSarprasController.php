@@ -1093,7 +1093,9 @@ class AdminSarprasController extends Controller
     //====DATA KERUSAKAN=========
     public function dataKerusakan(Request $request)
     {
-        $query = Kerusakan::query()
+        Kerusakan::ensureUserIdColumn();
+
+        $query = Kerusakan::with(['pencatat', 'riwayatAwal.pencatat'])
             ->orderBy('tanggal_input', 'desc')
             ->orderBy('id', 'desc');
 
@@ -1104,6 +1106,10 @@ class AdminSarprasController extends Controller
                     ->orWhere('kode_barang', 'like', '%' . $request->search . '%')
                     ->orWhere('nup', 'like', '%' . $request->search . '%')
                     ->orWhere('lokasi', 'like', '%' . $request->search . '%');
+
+                if (Schema::hasColumn('kerusakan', 'user_id')) {
+                    $q->orWhereHas('pencatat', fn($u) => $u->where('name', 'like', '%' . $request->search . '%'));
+                }
             });
         }
 
@@ -1172,6 +1178,8 @@ class AdminSarprasController extends Controller
      */
     public function storeKerusakan(Request $request)
     {
+        Kerusakan::ensureUserIdColumn();
+
         $validated = $request->validate([
             'tanggal_input' => 'required|date',
             'nama_barang' => 'required|string|max:255',
@@ -1186,6 +1194,10 @@ class AdminSarprasController extends Controller
         // Upload foto
         if ($request->hasFile('foto')) {
             $validated['foto'] = $request->file('foto')->store('kerusakan_photos', 'public');
+        }
+
+        if (Schema::hasColumn('kerusakan', 'user_id')) {
+            $validated['user_id'] = Auth::id();
         }
 
         Kerusakan::create($validated);
@@ -1298,8 +1310,15 @@ class AdminSarprasController extends Controller
      */
     public function editKerusakanJson($id)
     {
-        $kerusakan = Kerusakan::findOrFail($id);
+        Kerusakan::ensureUserIdColumn();
+
+        $kerusakan = Kerusakan::with(['pencatat', 'riwayatAwal.pencatat'])->findOrFail($id);
         $kerusakan->foto_url = $kerusakan->foto ? asset('storage/' . $kerusakan->foto) : null;
+        $penginput = $kerusakan->penginput_user;
+        $kerusakan->nama_penginput = $kerusakan->nama_penginput;
+        $kerusakan->penginput_role = $penginput?->role_label;
+        $kerusakan->penginput_nip = $penginput?->nip;
+
         return response()->json($kerusakan);
     }
 
@@ -1308,9 +1327,19 @@ class AdminSarprasController extends Controller
      */
     public function showKerusakanJson($id)
     {
-        $kerusakan = Kerusakan::with(['riwayatPerbaikan.dicatatOleh'])->findOrFail($id);
+        Kerusakan::ensureUserIdColumn();
+
+        $kerusakan = Kerusakan::with(['pencatat', 'riwayatAwal.pencatat', 'riwayatPerbaikan.dicatatOleh'])->findOrFail($id);
         $kerusakan->foto_url = $kerusakan->foto ? asset('storage/' . $kerusakan->foto) : null;
         $kerusakan->tanggal_input_formatted = $kerusakan->tanggal_input->locale('id')->isoFormat('D MMMM Y');
+        $penginput = $kerusakan->penginput_user;
+        $kerusakan->nama_penginput = $kerusakan->nama_penginput;
+        $kerusakan->penginput_role = $penginput?->role_label;
+        $kerusakan->penginput_nip = $penginput?->nip;
+        $kerusakan->created_at_formatted = $kerusakan->created_at
+            ? $kerusakan->created_at->locale('id')->isoFormat('D MMMM Y, HH:mm')
+            : null;
+
         return response()->json($kerusakan);
     }
 
@@ -1343,7 +1372,7 @@ class AdminSarprasController extends Controller
 
     public function riwayatKerusakan(Kerusakan $kerusakan)
     {
-        $kerusakan->load(['riwayat.pencatat', 'riwayatPerbaikan.dicatatOleh']);
+        $kerusakan->load(['pencatat', 'riwayatAwal.pencatat', 'riwayat.pencatat', 'riwayatPerbaikan.dicatatOleh']);
         return view('adminsarpras.riwayat_kerusakan', compact('kerusakan'));
     }
 
@@ -1352,7 +1381,9 @@ class AdminSarprasController extends Controller
      */
     public function laporanKerusakan(Request $request)
     {
-        $query = Kerusakan::query();
+        Kerusakan::ensureUserIdColumn();
+
+        $query = Kerusakan::with(['pencatat', 'riwayatAwal.pencatat']);
 
         // Filter bulan/tahun
         if ($request->filled('bulan') && $request->filled('tahun')) {
@@ -1364,20 +1395,6 @@ class AdminSarprasController extends Controller
         if ($request->filled('kondisi')) {
             $query->where('kondisi', $request->kondisi);
         }
-
-        $laporan = $query->latest()->paginate(20);
-
-        $stats = [
-            'total' => Kerusakan::count(),
-            'per_kondisi' => Kerusakan::selectRaw('kondisi, count(*) as total')
-                ->groupBy('kondisi')
-                ->pluck('total', 'kondisi'),
-            'per_lokasi' => Kerusakan::selectRaw('lokasi, count(*) as total')
-                ->groupBy('lokasi')
-                ->orderByDesc('total')
-                ->limit(5)
-                ->pluck('total', 'lokasi')
-        ];
 
         $kerusakans = $query->latest()->paginate(20); // ✅ Plural
         $stats = $this->getKerusakanStats();
@@ -1402,7 +1419,9 @@ class AdminSarprasController extends Controller
      */
     public function downloadLaporanKerusakan(Request $request)
     {
-        $query = Kerusakan::query();
+        Kerusakan::ensureUserIdColumn();
+
+        $query = Kerusakan::with(['pencatat', 'riwayatAwal.pencatat']);
 
         // Terapkan filter yang sama dengan tampilan web
         if ($request->filled('bulan') && $request->filled('tahun')) {
@@ -1420,6 +1439,10 @@ class AdminSarprasController extends Controller
                 $q->where('nama_barang', 'like', '%' . $request->search . '%')
                     ->orWhere('kode_barang', 'like', '%' . $request->search . '%')
                     ->orWhere('lokasi', 'like', '%' . $request->search . '%');
+
+                if (Schema::hasColumn('kerusakan', 'user_id')) {
+                    $q->orWhereHas('pencatat', fn($u) => $u->where('name', 'like', '%' . $request->search . '%'));
+                }
             });
         }
 

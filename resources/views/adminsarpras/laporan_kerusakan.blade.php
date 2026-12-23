@@ -457,7 +457,7 @@
       <div class="tab-toolbar">
         <div class="search-wrap">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="#94A3B8"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-          <input type="text" placeholder="Cari nama barang, kode, lokasi..." id="searchInput" oninput="filterTable()">
+          <input type="text" placeholder="Cari nama barang, kode, lokasi, penginput..." id="searchInput" oninput="filterTable()">
         </div>
         <select class="filter-select" id="kondisiFilter" onchange="filterTable()">
           <option value="">Semua Kondisi</option>
@@ -479,6 +479,7 @@
               <th>NUP</th>
               <th>Kondisi</th>
               <th>Lokasi</th>
+              <th>Diinput Oleh</th>
               <th>Aksi</th>
             </tr>
           </thead>
@@ -488,7 +489,8 @@
                 data-kode="{{ strtolower($kerusakan->kode_barang) }}"
                 data-nama="{{ strtolower($kerusakan->nama_barang) }}"
                 data-kondisi="{{ strtolower($kerusakan->kondisi) }}"
-                data-lokasi="{{ strtolower($kerusakan->lokasi) }}">
+                data-lokasi="{{ strtolower($kerusakan->lokasi) }}"
+                data-penginput="{{ strtolower($kerusakan->nama_penginput) }}">
               <td><span class="id-badge">KR-{{ str_pad($kerusakan->id, 3, '0', STR_PAD_LEFT) }}</span></td>
               <td>{{ \Carbon\Carbon::parse($kerusakan->tanggal_input)->format('d/m/Y') }}</td>
               <td style="font-weight:500;">{{ $kerusakan->nama_barang }}</td>
@@ -507,6 +509,12 @@
               </td>
               <td style="color:#64748B">{{ $kerusakan->lokasi }}</td>
               <td>
+                <div style="font-weight:600;color:#1E293B;">{{ $kerusakan->nama_penginput }}</div>
+                @if($kerusakan->nama_penginput !== '—' && $kerusakan->penginput_role_label)
+                  <div style="font-size:11px;color:#64748B;">{{ $kerusakan->penginput_role_label }}</div>
+                @endif
+              </td>
+              <td>
                 <button class="action-btn" title="Lihat Detail" onclick="viewDetail({{ $kerusakan->id }})">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="#94A3B8">
                     <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>
@@ -516,7 +524,7 @@
             </tr>
             @empty
             <tr>
-              <td colspan="8" style="text-align:center;padding:40px;color:var(--muted)">
+              <td colspan="9" style="text-align:center;padding:40px;color:var(--muted)">
                 <svg width="36" height="36" viewBox="0 0 24 24" fill="#CBD5E1" style="display:block;margin:0 auto 10px">
                   <path d="M19 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V5a2 2 0 00-2-2z"/>
                 </svg>
@@ -638,9 +646,10 @@
       const kode = row.dataset.kode || '';
       const nama = row.dataset.nama || '';
       const lokasi = row.dataset.lokasi || '';
+      const penginput = row.dataset.penginput || '';
       const rowKondisi = row.dataset.kondisi || '';
       
-      const matchSearch = (!q || kode.includes(q) || nama.includes(q) || lokasi.includes(q));
+      const matchSearch = (!q || kode.includes(q) || nama.includes(q) || lokasi.includes(q) || penginput.includes(q));
       const matchKondisi = (!kondisi || rowKondisi.includes(kondisi));
       
       row.style.display = (matchSearch && matchKondisi) ? '' : 'none';

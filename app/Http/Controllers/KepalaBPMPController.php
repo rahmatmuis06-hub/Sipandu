@@ -412,13 +412,16 @@ class KepalaBPMPController extends Controller
         $startDate = $request->start_date ? Carbon::parse($request->start_date) : Carbon::now()->startOfMonth();
         $endDate = $request->end_date ? Carbon::parse($request->end_date) : Carbon::now()->endOfMonth();
 
+        Kerusakan::ensureUserIdColumn();
+
         $data = [
             'title' => 'Laporan Sarana & Prasarana',
             'periode' => $startDate->format('d/m/Y') . ' s/d ' . $endDate->format('d/m/Y'),
             'generated_at' => now(),
             'generated_by' => auth()->user()->name,
             'gedung' => Gedung::all(),
-            'kerusakan' => Kerusakan::whereBetween('created_at', [$startDate, $endDate])
+            'kerusakan' => Kerusakan::with(['pencatat', 'riwayatAwal.pencatat'])
+                ->whereBetween('created_at', [$startDate, $endDate])
                 ->orderBy('created_at', 'desc')->get(),
             'peminjaman_gedung' => PeminjamanGedung::with(['gedung', 'user'])
                 ->whereBetween('tanggal_pinjam', [$startDate->toDateString(), $endDate->toDateString()])

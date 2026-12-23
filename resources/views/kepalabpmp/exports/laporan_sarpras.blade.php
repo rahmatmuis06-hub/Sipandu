@@ -62,7 +62,7 @@
     <div class="section">
         <div class="section-title">Data Kerusakan</div>
         <table>
-            <thead><tr><th>No</th><th>Tanggal</th><th>Nama Barang</th><th>Kode</th><th>Kondisi</th><th>Lokasi</th></tr></thead>
+            <thead><tr><th>No</th><th>Tanggal</th><th>Nama Barang</th><th>Kode</th><th>Kondisi</th><th>Lokasi</th><th>Diinput Oleh</th></tr></thead>
             <tbody>
             @forelse($kerusakan as $i => $item)
                 <tr>
@@ -72,9 +72,10 @@
                     <td>{{ $item->kode_barang }}</td>
                     <td>{{ $item->kondisi }}</td>
                     <td>{{ $item->lokasi }}</td>
+                    <td>{{ $item->nama_penginput }}</td>
                 </tr>
             @empty
-                <tr><td colspan="6" style="text-align:center">Tidak ada data</td></tr>
+                <tr><td colspan="7" style="text-align:center">Tidak ada data</td></tr>
             @endforelse
             </tbody>
         </table>

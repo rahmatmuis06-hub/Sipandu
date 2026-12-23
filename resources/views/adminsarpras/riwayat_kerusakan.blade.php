@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Riwayat Kerusakan</title>@include('partials.operations-style')</head><body><header class="appbar"><span class="brand">SIPANDU</span><small>ADMIN SARPRAS / RIWAYAT KERUSAKAN</small></header><main>
 <a href="{{ route('adminsarpras.data-kerusakan') }}">← Data Kerusakan</a>
 <h1>{{ $kerusakan->nama_barang }}</h1><p class="muted">Riwayat kondisi dan pemeliharaan barang</p>
-<p>{{ $kerusakan->kode_barang }} · NUP {{ $kerusakan->nup ?? '—' }} · {{ $kerusakan->lokasi }}</p>
+<p>{{ $kerusakan->kode_barang }} · NUP {{ $kerusakan->nup ?? '—' }} · {{ $kerusakan->lokasi }} · Diinput oleh: <strong>{{ $kerusakan->nama_penginput }}</strong>@if($kerusakan->penginput_role_label) ({{ $kerusakan->penginput_role_label }})@endif</p>
 <div class="stats">
 <div class="stat"><span>Kondisi saat ini</span><strong>{{ $kerusakan->kondisi }}</strong></div>
 <div class="stat"><span>Catatan perbaikan</span><strong>{{ $kerusakan->riwayatPerbaikan->count() }}</strong></div>

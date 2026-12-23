@@ -783,6 +783,94 @@
     transform: translateY(0);
   }
 
+  /* ===== PENGINPUT BANNER & TABLE CELL ===== */
+  .penginput-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 14px;
+    margin-bottom: 16px;
+    background: #f8faff;
+    border: 1px solid #dbeafe;
+    border-radius: 12px;
+  }
+  .penginput-banner-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #3b6bda, #2563eb);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .penginput-banner-body { flex: 1; min-width: 0; }
+  .penginput-banner-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--primary);
+    margin-bottom: 2px;
+  }
+  .penginput-banner-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+  .penginput-role-pill {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e0e7ff;
+    color: #1e40af;
+  }
+  .penginput-banner-hint {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+  }
+  .penginput-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 140px;
+  }
+  .penginput-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #eef2ff;
+    border: 1px solid #c7d2fe;
+    color: #3730a3;
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .penginput-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.25;
+  }
+  .penginput-role {
+    font-size: 11px;
+    color: var(--text-tertiary);
+    line-height: 1.2;
+  }
+
   @media (max-width: 1024px) {
     .main { margin-left: 0 !important; width: 100% !important; }
   }
@@ -866,7 +954,7 @@
     <div class="toolbar">
       <div class="search-box">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-        <input type="text" placeholder="Cari nama barang atau kode…" id="searchInput" oninput="filterTable()">
+        <input type="text" placeholder="Cari nama barang, kode, lokasi, atau penginput…" id="searchInput" oninput="filterTable()">
       </div>
       <select class="filter-select" id="statusFilter" onchange="filterTable()">
         <option value="">Semua Status</option>
@@ -891,6 +979,7 @@
             <th>Kondisi</th>
             <th style="width:64px;">Foto</th>
             <th>Lokasi</th>
+            <th>Diinput Oleh</th>
             <th style="width:110px;">Aksi</th>
           </tr>
         </thead>
@@ -898,7 +987,10 @@
           @foreach($kerusakans as $kerusakan)
           <tr data-id="{{ $kerusakan->id }}"
               data-kode="{{ strtolower($kerusakan->kode_barang) }}"
-              data-nama="{{ strtolower($kerusakan->nama_barang) }}">
+              data-nama="{{ strtolower($kerusakan->nama_barang) }}"
+              data-lokasi="{{ strtolower($kerusakan->lokasi) }}"
+              data-kondisi="{{ strtolower($kerusakan->kondisi) }}"
+              data-penginput="{{ strtolower($kerusakan->nama_penginput) }}">
             <td>{{ $loop->iteration }}</td>
             <td style="white-space:nowrap;color:var(--text-secondary);">
               {{ \Carbon\Carbon::parse($kerusakan->tanggal_input)->format('d/m/Y') }}
@@ -952,6 +1044,23 @@
               @endif
             </td>
             <td style="color:var(--text-secondary);">{{ $kerusakan->lokasi }}</td>
+            <td>
+              @php
+                $namaPenginput = $kerusakan->nama_penginput;
+                $inisialPenginput = $namaPenginput !== '—'
+                  ? mb_strtoupper(mb_substr(trim($namaPenginput), 0, 1))
+                  : '—';
+              @endphp
+              <div class="penginput-cell">
+                <span class="penginput-avatar">{{ $inisialPenginput }}</span>
+                <div>
+                  <div class="penginput-name">{{ $namaPenginput }}</div>
+                  @if($namaPenginput !== '—')
+                    <div class="penginput-role">{{ $kerusakan->penginput_role_label ?? 'Admin Sarpras' }}</div>
+                  @endif
+                </div>
+              </div>
+            </td>
             <td>
               <div class="action-btns">
                 <a href="{{ route('adminsarpras.kerusakan.riwayat', $kerusakan) }}" title="Riwayat kerusakan dan perbaikan" style="padding:6px;color:#2256c7;">Riwayat</a>
@@ -1018,6 +1127,20 @@
     <form id="crudForm" method="POST" action="{{ route('adminsarpras.kerusakan.store') }}" enctype="multipart/form-data">
       @csrf
       <input type="hidden" name="id" id="kerusakanId">
+
+      <div class="penginput-banner" id="penginputInfoCard">
+        <div class="penginput-banner-avatar" id="penginputAvatar">
+          {{ mb_strtoupper(mb_substr(trim(auth()->user()->name ?? 'A'), 0, 1)) }}
+        </div>
+        <div class="penginput-banner-body">
+          <div class="penginput-banner-label" id="penginputLabelText">Diinput Oleh (Admin Sarpras)</div>
+          <div class="penginput-banner-name">
+            <span id="penginputNameText">{{ auth()->user()->name ?? '—' }}</span>
+            <span class="penginput-role-pill" id="penginputRoleText">{{ auth()->user()->role_label ?? 'Admin Sarana Prasarana' }}</span>
+          </div>
+          <div class="penginput-banner-hint" id="penginputHintText">Tercatat otomatis berdasarkan akun yang sedang login</div>
+        </div>
+      </div>
 
       <div class="form-row">
         <div class="form-group">
@@ -1160,6 +1283,10 @@
         <span class="detail-value" id="detailLokasi"></span>
       </div>
       <div class="detail-row">
+        <span class="detail-label">Diinput Oleh</span>
+        <span class="detail-value" id="detailPenginput"></span>
+      </div>
+      <div class="detail-row">
         <span class="detail-label">Deskripsi</span>
         <span class="detail-value" id="detailDeskripsi"
               style="color:var(--text-secondary);"></span>
@@ -1249,16 +1376,61 @@
 {{--  JAVASCRIPT                                                  --}}
 {{-- ============================================================ --}}
 <script>
+const CURRENT_INPUTTER = {
+  name: @json(auth()->user()->name ?? '—'),
+  role: @json(auth()->user()->role_label ?? 'Admin Sarana Prasarana'),
+  nip: @json(auth()->user()->nip ?? '')
+};
+
 let currentKerusakanId = null;
 let isEditMode = false;
+
+function getInitials(name) {
+  const clean = (name || '').trim();
+  if (!clean || clean === '—') return '—';
+  return clean.charAt(0).toUpperCase();
+}
+
+function setFormPenginputBanner(name, role, isEdit = false) {
+  const avatarEl = document.getElementById('penginputAvatar');
+  const labelEl  = document.getElementById('penginputLabelText');
+  const nameEl   = document.getElementById('penginputNameText');
+  const roleEl   = document.getElementById('penginputRoleText');
+  const hintEl   = document.getElementById('penginputHintText');
+
+  const safeName = (name || '—').trim() || '—';
+  if (avatarEl) avatarEl.textContent = getInitials(safeName);
+  if (labelEl)  labelEl.textContent  = isEdit ? 'Penginput Awal Data' : 'Diinput Oleh (Akun Aktif)';
+  if (nameEl)   nameEl.textContent   = safeName;
+  if (roleEl) {
+    if (role) {
+      roleEl.textContent = role;
+      roleEl.style.display = 'inline-block';
+    } else {
+      roleEl.style.display = 'none';
+    }
+  }
+  if (hintEl) {
+    hintEl.textContent = isEdit
+      ? `Penginput awal dipertahankan. Pembaruan disimpan atas nama ${CURRENT_INPUTTER.name}.`
+      : 'Tercatat otomatis berdasarkan akun yang sedang login';
+  }
+}
 
 /* ---------- Search / Filter ---------- */
 function filterTable() {
   const q = document.getElementById('searchInput').value.toLowerCase().trim();
+  const status = (document.getElementById('statusFilter')?.value || '').toLowerCase().trim();
   document.querySelectorAll('#tableBody tr').forEach(row => {
     const kode = row.dataset.kode || '';
     const nama = row.dataset.nama || '';
-    row.style.display = (!q || kode.includes(q) || nama.includes(q)) ? '' : 'none';
+    const lokasi = row.dataset.lokasi || '';
+    const penginput = row.dataset.penginput || '';
+    const kondisi = row.dataset.kondisi || '';
+
+    const matchSearch = (!q || kode.includes(q) || nama.includes(q) || lokasi.includes(q) || penginput.includes(q));
+    const matchStatus = (!status || kondisi === status);
+    row.style.display = (matchSearch && matchStatus) ? '' : 'none';
   });
 }
 
@@ -1276,6 +1448,7 @@ function openModal(action, id = null) {
     title.textContent = 'Tambah Data Kerusakan';
     form.action = '{{ route("adminsarpras.kerusakan.store") }}';
     document.getElementById('submitBtn').textContent = 'Simpan Data';
+    setFormPenginputBanner(CURRENT_INPUTTER.name, CURRENT_INPUTTER.role, false);
     isEditMode = false;
 
   } else if (action === 'edit' && id) {
@@ -1284,6 +1457,7 @@ function openModal(action, id = null) {
     form.action = '{{ route("adminsarpras.kerusakan.update.ajax", ":id") }}'.replace(':id', id);
     document.getElementById('kerusakanId').value = id;
     document.getElementById('submitBtn').textContent = 'Update Data';
+    setFormPenginputBanner('Memuat penginput...', '', true);
     loadKerusakanData(id);
     isEditMode = true;
 
@@ -1311,6 +1485,7 @@ function loadKerusakanData(id) {
       document.getElementById('kondisi').value       = data.kondisi;
       document.getElementById('lokasi').value        = data.lokasi;
       document.getElementById('deskripsi').value     = data.deskripsi || '';
+      setFormPenginputBanner(data.nama_penginput || '—', data.penginput_role || '', true);
 
       if (data.foto) {
         const p = document.getElementById('photoPreview');
@@ -1336,6 +1511,20 @@ function openDetailModal(id) {
       document.getElementById('detailKondisi').innerHTML   =
         `<span class="status-badge ${getKondisiClass(data.kondisi)}">${data.kondisi}</span>`;
       document.getElementById('detailLokasi').textContent  = data.lokasi;
+
+      const penginputEl = document.getElementById('detailPenginput');
+      const namaPenginput = escapeHtml(data.nama_penginput || '—');
+      const roleHtml = data.penginput_role
+        ? ` <span class="penginput-role-pill">${escapeHtml(data.penginput_role)}</span>`
+        : '';
+      const metaParts = [];
+      if (data.penginput_nip) metaParts.push(`NIP ${escapeHtml(data.penginput_nip)}`);
+      if (data.created_at_formatted) metaParts.push(`Dicatat ${escapeHtml(data.created_at_formatted)}`);
+      const metaHtml = metaParts.length
+        ? `<div style="font-size:12px;color:var(--text-tertiary);margin-top:3px;">${metaParts.join(' · ')}</div>`
+        : '';
+      penginputEl.innerHTML = `<div style="font-weight:700;">${namaPenginput}${roleHtml}</div>${metaHtml}`;
+
       document.getElementById('detailDeskripsi').textContent = data.deskripsi || '—';
 
       const fotoEl = document.getElementById('detailFotoContainer');
