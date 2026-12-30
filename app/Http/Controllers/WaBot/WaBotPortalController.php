@@ -124,7 +124,7 @@ class WaBotPortalController extends Controller
         } catch (\Throwable $e) {
             Log::warning('WaBot console session load error: ' . $e->getMessage());
         }
-        $syncData = $this->buildLiveSyncPayload($activeUser);
+        $syncData = $this->buildLiveSyncPayload($activeUser, $phone);
 
         return view('wabot.console', compact(
             'user',
@@ -186,7 +186,8 @@ class WaBotPortalController extends Controller
             'success' => true,
             'result' => $res,
             'messages' => $messages,
-            'sync' => $this->buildLiveSyncPayload($targetUser),
+            'session' => $res['session'] ?? WaSession::where('user_id', $targetUser->id)->latest('id')->first(),
+            'sync' => $this->buildLiveSyncPayload($targetUser, $phone),
         ]);
     }
 
@@ -216,7 +217,8 @@ class WaBotPortalController extends Controller
             'success' => true,
             'result' => $res,
             'messages' => $messages,
-            'sync' => $this->buildLiveSyncPayload($targetUser),
+            'session' => $res['session'] ?? WaSession::where('user_id', $targetUser->id)->latest('id')->first(),
+            'sync' => $this->buildLiveSyncPayload($targetUser, $phone),
         ]);
     }
 
@@ -239,10 +241,18 @@ class WaBotPortalController extends Controller
             ->reverse()
             ->values();
 
+        $session = null;
+        try {
+            $session = WaSession::where('user_id', $targetUser->id)->latest('id')->first();
+        } catch (\Throwable $e) {
+            Log::warning('WaBot feed session load error: ' . $e->getMessage());
+        }
+
         return response()->json([
             'success' => true,
             'messages' => $messages,
-            'sync' => $this->buildLiveSyncPayload($targetUser),
+            'session' => $session,
+            'sync' => $this->buildLiveSyncPayload($targetUser, $phone),
         ]);
     }
 
@@ -274,13 +284,21 @@ class WaBotPortalController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function buildLiveSyncPayload(User $activeUser): array
+    private function buildLiveSyncPayload(User $activeUser, ?string $phone = null): array
     {
         $isPrivileged = $activeUser->hasRole(['superadmin', 'kasubag', 'adminasettetap', 'adminpersediaan', 'kepalabpmp']);
+        $normalizedPhone = $phone ?: (PhoneNormalizer::normalize($activeUser->nomor_telepon) ?: ('user-' . $activeUser->id));
 
         $pinjams = collect();
+        $pinjamTotal = 0;
+        $pinjamDisetujui = 0;
         try {
             if (Schema::hasTable('peminjaman_barang')) {
+                $basePinjam = PeminjamanBarang::query()
+                    ->when(!$isPrivileged, fn ($q) => $q->where('user_id', $activeUser->id));
+                $pinjamTotal = (clone $basePinjam)->count();
+                $pinjamDisetujui = (clone $basePinjam)->whereIn('status', ['disetujui', 'selesai', 'proses_pengembalian'])->count();
+
                 $with = ['user'];
                 if (Schema::hasTable('detail_peminjaman_barang')) {
                     $with[] = 'items';
@@ -288,7 +306,7 @@ class WaBotPortalController extends Controller
                 $pinjams = PeminjamanBarang::with($with)
                     ->when(!$isPrivileged, fn ($q) => $q->where('user_id', $activeUser->id))
                     ->latest('id')
-                    ->limit(6)
+                    ->limit(8)
                     ->get();
             }
         } catch (\Throwable $e) {
@@ -296,19 +314,27 @@ class WaBotPortalController extends Controller
         }
 
         $mutasis = collect();
+        $mutasiTotal = 0;
+        $mutasiSelesai = 0;
         try {
             if (Schema::hasTable('ajuan_mutasi')) {
                 $hasMutasiTable = Schema::hasTable('mutasi_barang');
+                $mutasiTotal = AjuanMutasi::query()
+                    ->when(!$isPrivileged, fn ($q) => $q->where('user_id', $activeUser->id))
+                    ->count();
                 $mutasis = AjuanMutasi::with('user')
                     ->when(!$isPrivileged, fn ($q) => $q->where('user_id', $activeUser->id))
                     ->latest('id')
-                    ->limit(6)
+                    ->limit(8)
                     ->get()
-                    ->map(function (AjuanMutasi $m) use ($hasMutasiTable) {
+                    ->map(function (AjuanMutasi $m) use ($hasMutasiTable, &$mutasiSelesai) {
                         $done = $hasMutasiTable && MutasiBarang::where('aset_tetap_id', $m->aset_tetap_id)
                             ->where('lokasi_akhir', $m->lokasi_akhir)
                             ->whereDate('tanggal_mutasi', $m->tanggal_mutasi?->toDateString() ?? now()->toDateString())
                             ->exists();
+                        if ($done) {
+                            $mutasiSelesai++;
+                        }
                         $m->status_label = $done ? 'Mutasi Selesai' : 'Menunggu Acc';
                         return $m;
                     });
@@ -318,22 +344,46 @@ class WaBotPortalController extends Controller
         }
 
         $permintaans = collect();
+        $persediaanTotal = 0;
         try {
             if (Schema::hasTable('permintaan_persediaan')) {
-                $permintaans = PermintaanPersediaan::with('user')
-                    ->when(!$isPrivileged, fn ($q) => $q->where('user_id', $activeUser->id))
+                $basePers = PermintaanPersediaan::query()
+                    ->when(!$isPrivileged, fn ($q) => $q->where('user_id', $activeUser->id));
+                $persediaanTotal = (clone $basePers)->count();
+                $permintaans = $basePers->with('user')
                     ->latest('id')
-                    ->limit(6)
+                    ->limit(8)
                     ->get();
             }
         } catch (\Throwable $e) {
             Log::warning('WaBot buildLiveSyncPayload persediaan: ' . $e->getMessage());
         }
 
+        $logsTotal = 0;
+        try {
+            if (Schema::hasTable('wa_message_logs')) {
+                $logsTotal = WaMessageLog::query()
+                    ->when(!$isPrivileged, function ($q) use ($activeUser, $normalizedPhone) {
+                        $q->where('user_id', $activeUser->id)->orWhere('wa_phone', $normalizedPhone);
+                    })
+                    ->count();
+            }
+        } catch (\Throwable $e) {
+            Log::warning('WaBot buildLiveSyncPayload logs: ' . $e->getMessage());
+        }
+
         return [
             'peminjaman' => $pinjams,
             'ajuan_mutasi' => $mutasis,
             'permintaan_persediaan' => $permintaans,
+            'stats' => [
+                'peminjaman_total' => $pinjamTotal,
+                'peminjaman_disetujui' => $pinjamDisetujui,
+                'mutasi_total' => $mutasiTotal,
+                'mutasi_selesai' => $mutasiSelesai,
+                'persediaan_total' => $persediaanTotal,
+                'logs_total' => $logsTotal,
+            ],
         ];
     }
 }
