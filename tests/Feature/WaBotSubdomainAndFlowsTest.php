@@ -13,7 +13,9 @@ use App\Models\User;
 use App\Models\WaBotConfig;
 use App\Models\WaMessageLog;
 use App\Models\WaSession;
+use App\Services\WaBot\WaBotSchemaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class WaBotSubdomainAndFlowsTest extends TestCase
@@ -335,5 +337,28 @@ class WaBotSubdomainAndFlowsTest extends TestCase
         $this->assertSame('token-baru-2026', WaBotConfig::current()->verify_token);
         $this->assertGreaterThan(0, WaMessageLog::count());
         $this->assertGreaterThanOrEqual(0, WaSession::count());
+    }
+
+    public function test_wa_bot_console_auto_creates_tables_when_migration_has_not_been_run(): void
+    {
+        $users = $this->seedUsersAndAssets();
+
+        Schema::dropIfExists('wa_message_logs');
+        Schema::dropIfExists('wa_sessions');
+        Schema::dropIfExists('wa_bot_configs');
+        WaBotSchemaService::resetCache();
+
+        $this->assertFalse(Schema::hasTable('wa_bot_configs'));
+        $this->assertFalse(Schema::hasTable('wa_sessions'));
+        $this->assertFalse(Schema::hasTable('wa_message_logs'));
+
+        $this->actingAs($users['pegawai'])
+            ->get('/wa-bot/console')
+            ->assertOk()
+            ->assertSee('SIPANDU WhatsApp Bot Console');
+
+        $this->assertTrue(Schema::hasTable('wa_bot_configs'));
+        $this->assertTrue(Schema::hasTable('wa_sessions'));
+        $this->assertTrue(Schema::hasTable('wa_message_logs'));
     }
 }

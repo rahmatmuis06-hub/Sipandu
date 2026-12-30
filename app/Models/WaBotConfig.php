@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\WaBot\WaBotSchemaService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -57,6 +58,8 @@ class WaBotConfig extends Model
      */
     public static function current(): self
     {
+        WaBotSchemaService::ensureTables();
+
         $config = static::query()->orderBy('id')->first();
         if ($config) {
             return $config;
