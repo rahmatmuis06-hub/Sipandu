@@ -28,7 +28,7 @@ class WaBotPortalController extends Controller
     public function index(Request $request)
     {
         if (Auth::check()) {
-            return redirect()->route('wabot.console', ['wa_subdomain' => $request->getHost()]);
+            return redirect()->route('wabot.console');
         }
 
         $config = WaBotConfig::current();
@@ -56,7 +56,7 @@ class WaBotPortalController extends Controller
         Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 
-        return redirect()->route('wabot.console', ['wa_subdomain' => $request->getHost()]);
+        return redirect()->route('wabot.console');
     }
 
     public function logout(Request $request)
@@ -65,8 +65,8 @@ class WaBotPortalController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('wabot.index', ['wa_subdomain' => $request->getHost()])
-            ->with('success', 'Anda telah keluar dari subdomain WhatsApp Bot SIPANDU.');
+        return redirect()->route('wabot.index')
+            ->with('success', 'Anda telah keluar dari WhatsApp Bot SIPANDU.');
     }
 
     public function console(Request $request)
@@ -256,7 +256,7 @@ class WaBotPortalController extends Controller
 
     public function fallback(Request $request)
     {
-        return redirect()->route('wabot.index', ['wa_subdomain' => $request->getHost()]);
+        return redirect()->route('wabot.index');
     }
 
     /**

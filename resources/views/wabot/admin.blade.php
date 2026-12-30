@@ -40,7 +40,7 @@
   <div class="topbar">
     <div>
       <div style="font-weight:800;font-size:16px;">Panel Konfigurasi &amp; Monitoring WhatsApp Bot SIPANDU</div>
-      <div style="font-size:12px;color:#94a3b8;">Subdomain Terisolasi: {{ request()->getHost() }} • Peran: {{ $user->role_label }}</div>
+      <div style="font-size:12px;color:#94a3b8;">Link Khusus: /{{ config('wabot.prefix', 'wa-bot') }} • Peran: {{ $user->role_label }}</div>
     </div>
     <div style="display:flex;gap:10px;">
       <a href="{{ route('wabot.console') }}" class="btn-top">💬 Kembali ke Live Console</a>
@@ -64,7 +64,8 @@
       <div class="card">
         <h3>Konfigurasi WhatsApp Cloud API (wa_bot_configs)</h3>
         <div style="background:#f8fafc;border:1px solid #e2e8f0;padding:10px;border-radius:8px;font-size:12px;margin-bottom:12px;">
-          <b>Callback Webhook URL:</b><br><code>{{ $webhookEndpoint }}</code>
+          <b>Link Portal WA Bot:</b> <code>{{ url(config('wabot.prefix', 'wa-bot')) }}</code><br>
+          <b>Callback Webhook URL:</b> <code>{{ $webhookEndpoint }}</code>
         </div>
         @if($user->isSuperAdmin())
           <form method="POST" action="{{ route('wabot.admin.config') }}">

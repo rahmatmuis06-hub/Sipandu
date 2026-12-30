@@ -4,11 +4,9 @@ use App\Http\Controllers\WaBot\WaBotAdminController;
 use App\Http\Controllers\WaBot\WaBotPortalController;
 use Illuminate\Support\Facades\Route;
 
-$allowedHosts = (array) config('wabot.allowed_hosts', ['wa.sipandu.bpmpgorontalo.id', 'wa.sipandu.test', 'wa.localhost']);
-$domainRegex = implode('|', array_map(static fn (string $h): string => preg_quote($h, '/'), $allowedHosts));
+$prefix = trim((string) config('wabot.prefix', 'wa-bot'), '/') ?: 'wa-bot';
 
-Route::domain('{wa_subdomain}')
-    ->where(['wa_subdomain' => $domainRegex])
+Route::prefix($prefix)
     ->middleware(['wabot.subdomain'])
     ->name('wabot.')
     ->group(function () {

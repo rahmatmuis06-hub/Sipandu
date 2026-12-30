@@ -134,7 +134,7 @@ class WaBotSubdomainAndFlowsTest extends TestCase
 
         return $this->call(
             'POST',
-            'http://wa.localhost/api/whatsapp/webhook',
+            '/api/whatsapp/webhook',
             [],
             [],
             [],
@@ -171,7 +171,7 @@ class WaBotSubdomainAndFlowsTest extends TestCase
 
         return $this->call(
             'POST',
-            'http://wa.localhost/api/whatsapp/webhook',
+            '/api/whatsapp/webhook',
             [],
             [],
             [],
@@ -180,33 +180,33 @@ class WaBotSubdomainAndFlowsTest extends TestCase
         );
     }
 
-    public function test_main_domain_does_not_expose_wa_bot_routes_or_links(): void
+    public function test_main_dashboard_and_sidebar_do_not_expose_wa_bot_links(): void
     {
-        $resHome = $this->get('http://localhost/');
+        $resHome = $this->get('/');
         $resHome->assertOk();
-        $resHome->assertDontSee('wa.sipandu', false);
+        $resHome->assertDontSee('/wa-bot', false);
         $resHome->assertDontSee('/api/whatsapp/webhook', false);
 
-        $this->get('http://localhost/console')->assertNotFound();
-        $this->get('http://localhost/admin')->assertNotFound();
-        $this->get('http://localhost/api/whatsapp/health')->assertNotFound();
-        $this->get('http://sipandu.bpmpgorontalo.id/console')->assertNotFound();
+        $pegawai = User::factory()->create(['role' => 'pegawai', 'is_active' => true]);
+        $resDash = $this->actingAs($pegawai)->get(route('pegawai.dashboard'));
+        $resDash->assertOk();
+        $resDash->assertDontSee('/wa-bot', false);
     }
 
-    public function test_subdomain_is_isolated_and_handles_auth_and_webhook_verification(): void
+    public function test_wa_bot_link_prefix_works_on_main_domain_and_can_be_disabled(): void
     {
         WaBotConfig::current()->update([
             'verify_token' => 'secret-verify-token',
             'app_secret' => 'meta-app-secret-key',
         ]);
 
-        $this->get('http://wa.localhost/')->assertOk()->assertSee('SIPANDU WhatsApp Bot Engine');
-        $this->get('http://wa.localhost/console')->assertRedirect('http://wa.localhost');
-        $this->get('http://wa.localhost/api/whatsapp/health')->assertOk()->assertJson(['status' => 'ok', 'subdomain' => 'wa.localhost']);
+        $this->get('/wa-bot')->assertOk()->assertSee('SIPANDU WhatsApp Bot Engine');
+        $this->get('/wa-bot/console')->assertRedirect('/wa-bot');
+        $this->get('/api/whatsapp/health')->assertOk()->assertJson(['status' => 'ok', 'prefix' => 'wa-bot']);
 
-        $this->get('http://wa.localhost/api/whatsapp/webhook?hub_mode=subscribe&hub_verify_token=salah&hub_challenge=12345')
+        $this->get('/api/whatsapp/webhook?hub_mode=subscribe&hub_verify_token=salah&hub_challenge=12345')
             ->assertStatus(403);
-        $this->get('http://wa.localhost/api/whatsapp/webhook?hub_mode=subscribe&hub_verify_token=secret-verify-token&hub_challenge=998877')
+        $this->get('/api/whatsapp/webhook?hub_mode=subscribe&hub_verify_token=secret-verify-token&hub_challenge=998877')
             ->assertOk()
             ->assertSee('998877');
 
@@ -214,6 +214,11 @@ class WaBotSubdomainAndFlowsTest extends TestCase
         $this->sendWebhookText('6281244108821', 'Menu', 'wrong-secret')->assertStatus(403);
         // HMAC valid harus 200
         $this->sendWebhookText('6281244108821', 'Menu', 'meta-app-secret-key')->assertOk();
+
+        // Saklar darurat WA_BOT_ENABLED=false otomatis mematikan akses (404)
+        config(['wabot.enabled' => false]);
+        $this->get('/wa-bot')->assertNotFound();
+        $this->get('/api/whatsapp/health')->assertNotFound();
     }
 
     public function test_full_peminjaman_multi_nup_and_approval_flow_via_wa_bot(): void
@@ -236,7 +241,7 @@ class WaBotSubdomainAndFlowsTest extends TestCase
         $this->assertSame(2, (int) $pjm->jumlah);
         $this->assertSame(2, DetailPeminjamanBarang::where('peminjaman_barang_id', $pjm->id)->count());
 
-        // Coba pinjam NUP 1 pada tanggal bentrok oleh admin/user lain -> harus ditolak bot (count tetap 1)
+        // Coba pinjam NUP 1 pada tanggal bentrok oleh user lain -> harus ditolak bot
         $this->sendWebhookText('628114320900', '1')->assertOk();
         $this->sendWebhookText('628114320900', 'Proyektor')->assertOk();
         $this->sendWebhookText('628114320900', '1')->assertOk();
@@ -251,15 +256,15 @@ class WaBotSubdomainAndFlowsTest extends TestCase
         $this->sendWebhookButton('628114310202', "wa_approve_pinjam:{$pjm->id}", 'Setujui & Terbit BAST')->assertOk();
         $this->assertSame('disetujui', $pjm->fresh()->status);
 
-        // Pegawai bisa unduh BAST dari subdomain
-        $bastRes = $this->actingAs($users['pegawai'])->get("http://wa.localhost/bast/{$pjm->id}");
+        // Pegawai bisa unduh BAST dari link /wa-bot/bast/{id}
+        $bastRes = $this->actingAs($users['pegawai'])->get("/wa-bot/bast/{$pjm->id}");
         $bastRes->assertOk();
         $bastRes->assertHeader('content-type', 'application/pdf');
     }
 
     public function test_full_mutasi_barang_flow_and_auto_location_update_via_wa_bot(): void
     {
-        $users = $this->seedUsersAndAssets();
+        $this->seedUsersAndAssets();
 
         // Pegawai mengajukan mutasi AC Split Daikin NUP 12 ke Ruang SNT Lantai 2
         $this->sendWebhookText('6281244108821', '2')->assertOk();
@@ -302,18 +307,18 @@ class WaBotSubdomainAndFlowsTest extends TestCase
         $this->assertSame(45, (int) $pers->jumlah);
     }
 
-    public function test_console_and_admin_panel_rbac_on_subdomain(): void
+    public function test_console_and_admin_panel_rbac_on_wa_bot_link(): void
     {
         $users = $this->seedUsersAndAssets();
 
-        // Pegawai bisa buka console, tidak bisa buka /admin
-        $this->actingAs($users['pegawai'])->get('http://wa.localhost/console')->assertOk();
-        $this->actingAs($users['pegawai'])->get('http://wa.localhost/admin')->assertStatus(403);
+        // Pegawai bisa buka /wa-bot/console, tidak bisa buka /wa-bot/admin
+        $this->actingAs($users['pegawai'])->get('/wa-bot/console')->assertOk();
+        $this->actingAs($users['pegawai'])->get('/wa-bot/admin')->assertStatus(403);
 
-        // Superadmin bisa buka /admin dan simpan konfigurasi
-        $this->actingAs($users['superadmin'])->get('http://wa.localhost/admin')->assertOk();
+        // Superadmin bisa buka /wa-bot/admin dan simpan konfigurasi
+        $this->actingAs($users['superadmin'])->get('/wa-bot/admin')->assertOk();
         $this->actingAs($users['superadmin'])
-            ->post('http://wa.localhost/admin/config', [
+            ->post('/wa-bot/admin/config', [
                 'mode' => 'hybrid',
                 'bot_display_number' => '+62 811-4320-900',
                 'verify_token' => 'token-baru-2026',

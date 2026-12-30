@@ -100,10 +100,13 @@ class WaBotWebhookController extends Controller
     public function health(Request $request)
     {
         $config = WaBotConfig::current();
+        $prefix = trim((string) config('wabot.prefix', 'wa-bot'), '/') ?: 'wa-bot';
 
         return response()->json([
             'status' => 'ok',
-            'subdomain' => $request->getHost(),
+            'host' => $request->getHost(),
+            'prefix' => $prefix,
+            'portal_url' => url($prefix),
             'is_active' => $config->is_active,
             'mode' => $config->mode,
             'graph_api_version' => config('wabot.graph_api_version'),

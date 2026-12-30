@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Memastikan sesi login pada subdomain WA Bot tetap terisolasi di subdomain tersebut.
+ * Memastikan sesi login pada rute link khusus WhatsApp Bot (/wa-bot) tetap terisolasi.
  */
 class EnsureWaBotAuthenticated
 {
@@ -18,11 +18,11 @@ class EnsureWaBotAuthenticated
             if ($request->expectsJson() || $request->ajax()) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Sesi login subdomain WhatsApp Bot telah berakhir. Silakan login kembali.',
+                    'message' => 'Sesi login WhatsApp Bot telah berakhir. Silakan login kembali.',
                 ], 401);
             }
 
-            return redirect()->route('wabot.index', ['wa_subdomain' => $request->getHost()])
+            return redirect()->route('wabot.index')
                 ->with('info', 'Silakan masuk menggunakan akun SIPANDU Anda untuk mengakses konsol WhatsApp Bot.');
         }
 
@@ -32,7 +32,7 @@ class EnsureWaBotAuthenticated
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return redirect()->route('wabot.index', ['wa_subdomain' => $request->getHost()])
+            return redirect()->route('wabot.index')
                 ->with('error', 'Akun Anda sedang dinonaktifkan.');
         }
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SIPANDU WhatsApp Bot — Subdomain Terisolasi</title>
+  <title>SIPANDU WhatsApp Bot — Akses Link Khusus</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -51,7 +51,7 @@
   <div class="card">
     <div class="left">
       <div>
-        <div class="pill">● Subdomain Terisolasi • {{ request()->getHost() }}</div>
+        <div class="pill">● Akses Link Khusus • /{{ config('wabot.prefix', 'wa-bot') }}</div>
         <h1>SIPANDU WhatsApp Bot Engine</h1>
         <p class="desc">Portal layanan chat WhatsApp resmi BPMP Provinsi Gorontalo yang terhubung langsung ke basis data MySQL SIPANDU untuk peminjaman barang Multi-NUP, mutasi/pemindahan lokasi aset, permintaan persediaan, serta persetujuan interaktif.</p>
         <div class="list">
@@ -68,7 +68,7 @@
 
     <div class="right">
       <h2>Masuk Konsol WhatsApp Bot</h2>
-      <p class="sub">Gunakan akun internal SIPANDU Anda. Subdomain ini terpisah dari dashboard portal utama.</p>
+      <p class="sub">Gunakan akun internal SIPANDU Anda. Halaman ini terpisah dari dashboard dan menu utama SIPANDU.</p>
 
       @if($errors->any())
         <div class="alert alert-err">{{ $errors->first() }}</div>
@@ -91,7 +91,7 @@
           <input id="password" type="password" name="password" required placeholder="Masukkan kata sandi">
         </div>
         <label style="display:flex;align-items:center;gap:8px;font-weight:500;margin-bottom:14px;">
-          <input type="checkbox" name="remember" value="1"> Ingat sesi saya di subdomain ini
+          <input type="checkbox" name="remember" value="1"> Ingat sesi saya di link bot ini
         </label>
         <button type="submit" class="btn">Masuk ke WhatsApp Bot Console</button>
       </form>

@@ -1524,8 +1524,9 @@ class WaBotEngineService
             $lines[] = "";
             $lines[] = "*Peminjaman Barang:*";
             foreach ($pinjams as $p) {
+                $prefix = trim((string) config('wabot.prefix', 'wa-bot'), '/') ?: 'wa-bot';
                 $bast = in_array($p->status, ['disetujui', 'selesai', 'proses_pengembalian'], true)
-                    ? " • BAST: /bast/{$p->id}"
+                    ? " • BAST: /{$prefix}/bast/{$p->id}"
                     : "";
                 $lines[] = "• *PJM-{$p->id}* ({$p->nama_barang} | NUP {$p->nup}) ➔ *{$p->status}*{$bast}";
             }
@@ -1833,11 +1834,12 @@ class WaBotEngineService
             $p = $res['peminjaman'];
             $notifs = [];
             if ($p->user) {
+                $prefix = trim((string) config('wabot.prefix', 'wa-bot'), '/') ?: 'wa-bot';
                 $notifs = $this->notifySingleUser(
                     $config,
                     $p->user,
                     $channel,
-                    "✅ *Peminjaman Disetujui Kasubag Umum!*\n• Tiket: *PJM-{$p->id}*\n• Barang: {$p->nama_barang} (NUP: {$p->nup})\n• Dokumen BAST PDF siap diunduh di subdomain WA Bot: `/bast/{$p->id}`",
+                    "✅ *Peminjaman Disetujui Kasubag Umum!*\n• Tiket: *PJM-{$p->id}*\n• Barang: {$p->nama_barang} (NUP: {$p->nup})\n• Dokumen BAST PDF siap diunduh melalui tautan: `/{$prefix}/bast/{$p->id}`",
                     [['id' => 'flow_cek_status', 'title' => 'Cek Status']],
                     'notify_pemohon_approved',
                     'peminjaman_barang',

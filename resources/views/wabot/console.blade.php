@@ -80,7 +80,7 @@
   <div class="topbar">
     <div class="brand">
       <span>💬 SIPANDU WhatsApp Bot Console</span>
-      <span class="pill">{{ request()->getHost() }} • {{ strtoupper($config->mode) }}</span>
+      <span class="pill">/{{ config('wabot.prefix', 'wa-bot') }} • {{ strtoupper($config->mode) }}</span>
     </div>
     <div class="nav-actions">
       @if($user->isSuperAdmin() && $simulateUsers->isNotEmpty())
@@ -207,11 +207,13 @@
       box.scrollTop = box.scrollHeight;
     }
 
+    const bastBaseUrl = @json(url(trim((string) config('wabot.prefix', 'wa-bot'), '/') . '/bast'));
+
     function renderSync(sync) {
       const pBody = document.getElementById('tblPinjam');
       pBody.innerHTML = (sync.peminjaman || []).map(p => {
         const canBast = ['disetujui','selesai','proses_pengembalian'].includes(p.status);
-        const bastLink = canBast ? `<a href="/bast/${p.id}" style="color:#059669;font-weight:700;">Unduh PDF</a>` : '-';
+        const bastLink = canBast ? `<a href="${bastBaseUrl}/${p.id}" style="color:#059669;font-weight:700;">Unduh PDF</a>` : '-';
         return `<tr><td><b>PJM-${p.id}</b></td><td>${esc(p.user?.name || '-')}</td><td>${esc(p.nama_barang)} (NUP: ${esc(p.nup || '-')})</td><td><span class="badge">${esc(p.status)}</span></td><td>${bastLink}</td></tr>`;
       }).join('') || '<tr><td colspan="5" style="color:#64748b;">Belum ada data peminjaman.</td></tr>';
 
