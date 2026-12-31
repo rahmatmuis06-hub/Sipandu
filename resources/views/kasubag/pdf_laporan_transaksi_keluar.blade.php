@@ -268,7 +268,23 @@
                             <td class="text-center font-bold">{{ number_format($item->jumlah_keluar ?? 0, 0, ',', '.') }} {{ $item->satuan ?? 'Unit' }}</td>
                             <td class="text-right">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'harga', 'mode' => 'pdf', 'satuan' => $item->satuan ?? 'Unit'])</td>
                             <td class="text-right font-bold">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'total', 'mode' => 'pdf'])</td>
-                            <td class="text-left">{{ $item->keterangan ?? '-' }}</td>
+                            @php $meta = $keluarMetaMap[$item->id] ?? null; @endphp
+                            <td class="text-left">
+                                @if($meta && $meta['sumber'] === 'Permintaan Pegawai')
+                                    @if(!empty($meta['request_code']))
+                                        <b>[{{ $meta['request_code'] }}]</b>
+                                    @endif
+                                    <b>{{ $meta['pemohon'] }}</b>
+                                    @if(!empty($meta['tujuan']))
+                                        <br><span style="font-size: 8.5px; color: #444;">{{ \Illuminate\Support\Str::limit($meta['tujuan'], 65) }}</span>
+                                    @endif
+                                    @if(!empty($meta['tanggal_permintaan']))
+                                        <br><span style="font-size: 8px; color: #555;">Minta: {{ $meta['tanggal_permintaan'] }}@if(!empty($meta['is_adjusted']) && $meta['jumlah_diminta'] !== null) | Diminta: {{ $meta['jumlah_diminta'] }}@endif</span>
+                                    @endif
+                                @else
+                                    {{ $item->keterangan ?? '-' }}
+                                @endif
+                            </td>
                         </tr>
                     @endif
                 @empty

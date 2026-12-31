@@ -548,7 +548,7 @@
                         <span>Tanggal Permintaan:
                             <strong>{{ \Carbon\Carbon::parse($item->tanggal_permintaan)->format('d M Y') }}</strong></span>
                         <span>Tanggal Dibutuhkan:
-                            <strong>{{ \Carbon\Carbon::parse($item->tanggal_dibutuhkan)->format('d M Y') }}</strong></span>
+                            <strong>{{ $item->tanggal_dibutuhkan ? \Carbon\Carbon::parse($item->tanggal_dibutuhkan)->format('d M Y') : '-' }}</strong></span>
                     </div>
 
                     <div class="req-purpose">Tujuan Penggunaan: <span>{{ $item->tujuan_penggunaan }}</span></div>

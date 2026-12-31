@@ -86,6 +86,7 @@
                     @else
                         Semua Periode
                     @endif
+                    | Basis Tanggal: {{ ($jenisTanggal ?? 'tanggal_permintaan') === 'tanggal_penerimaan' ? 'Tgl Disetujui / Keluar' : 'Tgl Permintaan' }}
                     | Status: {{ request('status') ? ucfirst(str_replace('_', ' ', request('status'))) : 'Semua Status' }}
                     @if(request('search'))
                         | Pencarian: "{{ request('search') }}"
@@ -99,39 +100,71 @@
         <thead>
             <tr>
                 <th style="width: 4%;">No</th>
-                <th style="width: 12%;">ID Request</th>
-                <th style="width: 16%;">Nama Pemohon</th>
-                <th style="width: 20%;">Barang Diminta</th>
-                <th style="width: 8%;">Jumlah</th>
-                <th style="width: 12%;">Tgl Permintaan</th>
-                <th style="width: 16%;">Tujuan Penggunaan</th>
-                <th style="width: 12%;">Status</th>
+                <th style="width: 9%;">ID Request</th>
+                <th style="width: 13%;">Nama Pemohon</th>
+                <th style="width: 22%;">Barang Diminta</th>
+                <th style="width: 10%;">Diminta / Disetujui</th>
+                <th style="width: 9%;">Tgl Permintaan</th>
+                <th style="width: 9%;">Tgl Disetujui</th>
+                <th style="width: 14%;">Tujuan Penggunaan</th>
+                <th style="width: 10%;">Status</th>
             </tr>
         </thead>
         <tbody>
             @forelse($permintaan as $item)
+            @php
+                $dItems = $item->items ?? collect();
+                $isApproved = in_array($item->status, ['disetujui', 'disetujui_kasubag', 'disetujui_admin', 'selesai']);
+                $totalDiminta = $dItems->count() > 0 ? (int) $dItems->sum('jumlah_diminta') : (int) ($item->jumlah_diminta ?? 0);
+                $totalDisetujui = $dItems->count() > 0
+                    ? (int) $dItems->sum(fn($d) => $d->jumlah_disetujui ?? $d->jumlah_diminta)
+                    : (int) ($item->jumlah_disetujui ?? $item->jumlah_diminta ?? 0);
+                $satuanTunggal = $dItems->count() > 1 ? 'Item' : ($dItems->first()->satuan ?? ($item->satuan ?? 'Unit'));
+                $isAdjusted = $isApproved && $totalDisetujui !== $totalDiminta;
+            @endphp
             <tr>
                 <td class="text-center">{{ $loop->iteration }}</td>
                 <td class="text-center">REQ-{{ str_pad($item->id, 4, '0', STR_PAD_LEFT) }}</td>
                 <td>
-                    <b>{{ $item->user->name ?? $item->nama_lengkap }}</b>
+                    <b>{{ $item->user->name ?? ($item->nama_lengkap ?: '-') }}</b>
                 </td>
-                @php $dItems = $item->items ?? collect(); @endphp
                 <td>
                     @if($dItems->count() > 1)
                         <b>{{ $dItems->count() }} Macam Barang</b><br>
                         <span style="font-size: 9px; color: #333;">
                             @foreach($dItems as $d)
-                                &bull; {{ $d->nama_barang }} ({{ $d->jumlah_diminta }} {{ $d->satuan ?? 'Unit' }})@if(!$loop->last)<br>@endif
+                                @php
+                                    $dDiminta = (int) $d->jumlah_diminta;
+                                    $dDisetujui = $d->jumlah_disetujui !== null ? (int) $d->jumlah_disetujui : $dDiminta;
+                                    $dSat = $d->satuan ?? 'Unit';
+                                @endphp
+                                &bull; {{ $d->nama_barang }}
+                                @if($isApproved && $d->jumlah_disetujui !== null && $dDisetujui !== $dDiminta)
+                                    (<b>Diminta {{ $dDiminta }} &rarr; Disetujui {{ $dDisetujui }} {{ $dSat }}</b>)
+                                @else
+                                    ({{ $dDiminta }} {{ $dSat }})
+                                @endif
+                                @if(!$loop->last)<br>@endif
                             @endforeach
                         </span>
                     @else
                         {{ $dItems->first()->nama_barang ?? ($item->nama_barang ?: ($item->persediaan->nama_barang ?? '-')) }}<br>
                         <span style="font-size: 9px; color: #555;">Kode: {{ $dItems->first()->kode_barang ?? ($item->persediaan->kode_unik_barang ?? (($item->kode_kategori ?? '').'-'.($item->kode_barang ?? ''))) }}</span>
+                        @if($isAdjusted)
+                            <br><span style="font-size: 9px; color: #92400e;"><b>Disesuaikan:</b> Diminta {{ $totalDiminta }} &rarr; Disetujui {{ $totalDisetujui }} {{ $satuanTunggal }}</span>
+                        @endif
                     @endif
                 </td>
-                <td class="text-center"><b>{{ $dItems->count() > 0 ? $dItems->sum('jumlah_diminta') : $item->jumlah_diminta }}</b> {{ $dItems->count() > 1 ? 'Item' : ($dItems->first()->satuan ?? 'Unit') }}</td>
-                <td class="text-center">{{ \Carbon\Carbon::parse($item->tanggal_permintaan)->format('d/m/Y') }}</td>
+                <td class="text-center" style="font-size: 9.5px;">
+                    Diminta: <b>{{ $totalDiminta }}</b> {{ $satuanTunggal }}<br>
+                    @if($isApproved)
+                        <span style="color: {{ $isAdjusted ? '#92400e' : '#065f46' }};">Disetujui: <b>{{ $totalDisetujui }}</b> {{ $satuanTunggal }}</span>
+                    @else
+                        <span style="color: #666;">Disetujui: -</span>
+                    @endif
+                </td>
+                <td class="text-center">{{ $item->tanggal_permintaan ? \Carbon\Carbon::parse($item->tanggal_permintaan)->format('d/m/Y') : '-' }}</td>
+                <td class="text-center">{{ $item->tanggal_penerimaan ? \Carbon\Carbon::parse($item->tanggal_penerimaan)->format('d/m/Y') : '-' }}</td>
                 <td>{{ $item->tujuan_penggunaan }}</td>
                 <td class="text-center status-badge">
                     @php 
@@ -142,17 +175,17 @@
             </tr>
             @empty
             <tr>
-                <td colspan="8" class="text-center">Tidak ada data permintaan persediaan.</td>
+                <td colspan="9" class="text-center">Tidak ada data permintaan persediaan.</td>
             </tr>
             @endforelse
         </tbody>
         <tfoot>
             <tr>
-                <td colspan="7" class="text-right"><b>Total Transaksi Disetujui:</b></td>
+                <td colspan="8" class="text-right"><b>Total Transaksi Disetujui:</b></td>
                 <td class="text-center"><b>{{ $totalTransaksiDisetujui }}</b> Trx</td>
             </tr>
             <tr>
-                <td colspan="7" class="text-right"><b>Total Item Disetujui:</b></td>
+                <td colspan="8" class="text-right"><b>Total Item Disetujui:</b></td>
                 <td class="text-center"><b>{{ $totalItemDisetujui }}</b> Unit</td>
             </tr>
         </tfoot>

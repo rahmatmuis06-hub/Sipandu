@@ -171,28 +171,49 @@ body {
         </div>
       </div>
 
+      @php
+        $isApprovedDetail = in_array($permintaan->status, ['disetujui', 'disetujui_kasubag', 'disetujui_admin', 'selesai']);
+        $totalDimintaDetail = $detailItems->count() > 0
+          ? (int) $detailItems->sum('jumlah_diminta')
+          : (int) ($permintaan->jumlah_diminta ?? 0);
+        $totalDisetujuiDetail = $detailItems->count() > 0
+          ? (int) $detailItems->sum(fn($d) => $d->jumlah_disetujui ?? $d->jumlah_diminta)
+          : (int) ($permintaan->jumlah_disetujui ?? $permintaan->jumlah_diminta ?? 0);
+        $isAdjustedDetail = $isApprovedDetail && $totalDisetujuiDetail !== $totalDimintaDetail;
+        $satuanDetail = $isMulti ? 'Item' : ($detailItems->first()->satuan ?? ($permintaan->satuan ?? 'Unit'));
+      @endphp
       <!-- Info Jumlah & Jadwal -->
       <div class="detail-box">
         <div class="label"><i class="fas fa-hashtag" style="color: var(--success); margin-right: 4px;"></i> Jumlah Diminta</div>
         <div class="value" style="font-size: 24px; color: var(--primary);">
           @if($isMulti)
-            Total {{ $detailItems->sum('jumlah_diminta') }} Item ({{ $detailItems->count() }} Barang)
+            Total {{ $totalDimintaDetail }} Item ({{ $detailItems->count() }} Barang)
           @else
-            {{ $detailItems->first()->jumlah_diminta ?? $permintaan->jumlah_diminta }} {{ $detailItems->first()->satuan ?? ($permintaan->satuan ?? 'Unit') }}
+            {{ $totalDimintaDetail }} {{ $satuanDetail }}
           @endif
         </div>
+        @if($isApprovedDetail)
+        <div style="font-size: 13.5px; color: {{ $isAdjustedDetail ? 'var(--warning)' : 'var(--success)' }}; font-weight: 700; margin-top: 4px;">
+          Jumlah Disetujui: {{ $totalDisetujuiDetail }} {{ $satuanDetail }}
+          @if($isAdjustedDetail)
+            <span style="font-weight: 500; font-size: 12px;">(disesuaikan dari pengajuan)</span>
+          @endif
+        </div>
+        @endif
         @if(!$isMulti)
         <div style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">
-          Sisa Stok Gudang: <strong>{{ $detailItems->first()->persediaan->jumlah ?? ($permintaan->persediaan->jumlah ?? 0) }} {{ $detailItems->first()->satuan ?? 'Unit' }}</strong>
+          Sisa Stok Gudang: <strong>{{ $detailItems->first()->persediaan->jumlah ?? ($permintaan->persediaan->jumlah ?? 0) }} {{ $detailItems->first()->satuan ?? ($permintaan->satuan ?? 'Unit') }}</strong>
         </div>
         @endif
       </div>
 
       <div class="detail-box">
-        <div class="label"><i class="fas fa-calendar-check" style="color: var(--warning); margin-right: 4px;"></i> Jadwal Dibutuhkan</div>
-        <div class="value" style="font-size: 18px;">{{ \Carbon\Carbon::parse($permintaan->tanggal_dibutuhkan)->format('d F Y') }}</div>
+        <div class="label"><i class="fas fa-calendar-check" style="color: var(--success); margin-right: 4px;"></i> Tanggal Permintaan &amp; Persetujuan</div>
+        <div class="value" style="font-size: 18px; color: {{ $permintaan->tanggal_penerimaan ? 'var(--success)' : 'var(--text-secondary)' }};">
+          {{ $permintaan->tanggal_penerimaan ? 'Disetujui: ' . \Carbon\Carbon::parse($permintaan->tanggal_penerimaan)->translatedFormat('d F Y') : 'Belum disetujui' }}
+        </div>
         <div style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">
-          Tgl Permintaan: {{ \Carbon\Carbon::parse($permintaan->tanggal_permintaan)->format('d F Y') }}
+          Tgl Permintaan: {{ $permintaan->tanggal_permintaan ? \Carbon\Carbon::parse($permintaan->tanggal_permintaan)->translatedFormat('d F Y') : '-' }}
         </div>
       </div>
 

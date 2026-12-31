@@ -302,6 +302,18 @@
         </thead>
         <tbody>
           @forelse($transaksi as $index => $item)
+          @php
+            $meta = ($keluarMetaMap[$item->id] ?? null) ?: [
+                'permintaan_id'      => null,
+                'request_code'       => null,
+                'sumber'             => 'Pengeluaran Admin',
+                'pemohon'            => $item->user->name ?? 'Admin Persediaan',
+                'admin_input'        => $item->user->name ?? 'Admin Persediaan',
+                'tujuan'             => trim((string) ($item->keterangan ?? '')),
+                'tanggal_permintaan' => null,
+                'jumlah_diminta'     => null,
+            ];
+          @endphp
           <tr data-id="{{ $item->id }}"
               data-tanggal_input="{{ $item->tanggal_input ? $item->tanggal_input->format('Y-m-d') : '' }}"
               data-kode_kategori="{{ $item->kode_kategori }}"
@@ -313,9 +325,17 @@
               data-harga="{{ $item->harga }}"
               data-total="{{ $item->total }}"
               data-keterangan="{{ $item->keterangan ?? '' }}"
+              data-sumber="{{ $meta['sumber'] ?? 'Pengeluaran Admin' }}"
+              data-request-code="{{ $meta['request_code'] ?? '' }}"
+              data-permintaan-url="{{ !empty($meta['permintaan_id']) ? route('adminpersediaan.permintaan.show', $meta['permintaan_id']) : '' }}"
+              data-pemohon="{{ $meta['pemohon'] ?? 'Admin Persediaan' }}"
+              data-admin-input="{{ $meta['admin_input'] ?? 'Admin Persediaan' }}"
+              data-tujuan="{{ $meta['tujuan'] ?? '' }}"
+              data-tgl-permintaan="{{ $meta['tanggal_permintaan'] ?? '' }}"
+              data-jml-diminta="{{ $meta['jumlah_diminta'] !== null ? $meta['jumlah_diminta'] : '' }}"
               data-fifo-groups='@json(!empty($fifoEnabled) ? $item->getFifoPriceGroups() : [])'>
               <td><strong>{{ $transaksi->firstItem() + $loop->index }}</strong></td>
-              <td>{{ $item->tanggal_input_format ?? $item->tanggal_input }}</td>
+              <td style="white-space:nowrap;">{{ $item->tanggal_input_format }}</td>
               <td>{{ $item->kode_kategori }}</td>
               <td>{{ $item->kategori }}</td>
               <td><strong>{{ $item->kode_barang }}</strong></td>
@@ -1157,6 +1177,14 @@
         harga: parseFloat(row.dataset.harga) || 0,
         total: parseFloat(row.dataset.total) || 0,
         satuan: row.dataset.satuan,
+        sumber: row.dataset.sumber || 'Pengeluaran Admin',
+        requestCode: row.dataset.requestCode || '',
+        permintaanUrl: row.dataset.permintaanUrl || '',
+        pemohon: row.dataset.pemohon || '-',
+        adminInput: row.dataset.adminInput || '-',
+        tujuan: row.dataset.tujuan || row.dataset.keterangan || '',
+        tglPermintaan: row.dataset.tglPermintaan || '',
+        jmlDiminta: row.dataset.jmlDiminta !== '' && row.dataset.jmlDiminta !== undefined ? parseInt(row.dataset.jmlDiminta, 10) : null,
     };
 
     let fifoGroups = [];
@@ -1193,8 +1221,52 @@
       `;
     }
 
+    const isPermintaan = d.sumber === 'Permintaan Pegawai';
+    const unitLabel = d.satuan ? ` ${escapeHtml(d.satuan)}` : '';
+    const isAdjusted = d.jmlDiminta !== null && d.jmlDiminta !== d.jumlah;
+    const reqLinkHtml = d.permintaanUrl
+      ? `<a href="${escapeHtml(d.permintaanUrl)}" style="display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:7px; background:#2563EB; color:#fff; text-decoration:none; font-size:11.5px; font-weight:700;">Lihat Permintaan (${escapeHtml(d.requestCode)}) &rarr;</a>`
+      : '';
+    const sumberSectionHtml = `
+      <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:12px; padding:14px 16px; margin-bottom:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <span style="font-size:11.5px; font-weight:800; color:#1D4ED8; text-transform:uppercase; letter-spacing:.4px;">
+            Informasi Pemohon &bull; ${escapeHtml(d.sumber)}${d.requestCode ? ' (' + escapeHtml(d.requestCode) + ')' : ''}
+          </span>
+          ${reqLinkHtml}
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:13px;">
+          <div>
+            <div style="font-size:11px; color:#64748B; font-weight:700; text-transform:uppercase;">${isPermintaan ? 'Pemohon / Diambil Oleh' : 'Oleh Admin'}</div>
+            <div style="font-weight:700; color:var(--text); margin-top:2px;">${escapeHtml(d.pemohon)}</div>
+          </div>
+          <div>
+            <div style="font-size:11px; color:#64748B; font-weight:700; text-transform:uppercase;">Dicatat / Disetujui Oleh</div>
+            <div style="font-weight:600; color:var(--text); margin-top:2px;">${escapeHtml(d.adminInput)}</div>
+          </div>
+          ${d.tglPermintaan ? `
+          <div>
+            <div style="font-size:11px; color:#64748B; font-weight:700; text-transform:uppercase;">Tgl Permintaan</div>
+            <div style="font-weight:600; color:var(--text); margin-top:2px;">${escapeHtml(d.tglPermintaan)}</div>
+          </div>` : ''}
+          ${d.jmlDiminta !== null ? `
+          <div>
+            <div style="font-size:11px; color:#64748B; font-weight:700; text-transform:uppercase;">Diminta vs Keluar</div>
+            <div style="font-weight:700; color:${isAdjusted ? '#B45309' : '#059669'}; margin-top:2px;">
+              Diminta: ${d.jmlDiminta.toLocaleString('id-ID')}${unitLabel} &rarr; Keluar: ${d.jumlah.toLocaleString('id-ID')}${unitLabel}
+            </div>
+          </div>` : ''}
+        </div>
+        <div style="margin-top:10px; padding-top:10px; border-top:1px dashed #BFDBFE;">
+          <div style="font-size:11px; color:#64748B; font-weight:700; text-transform:uppercase;">${isPermintaan ? 'Tujuan Penggunaan' : 'Keterangan'}</div>
+          <div style="font-size:13px; color:var(--text); margin-top:2px; line-height:1.45;">${escapeHtml(d.tujuan || '-')}</div>
+        </div>
+      </div>
+    `;
+
     document.getElementById('detailSubtitle').textContent = `Detail Transaksi`; 
     document.getElementById('detailContent').innerHTML = `
+      ${sumberSectionHtml}
       <div style="display:flex; gap:16px; align-items:center; margin-bottom:20px;">
         <div style="padding:8px 14px; background:#EEF2FF; border-radius:8px; font-weight:800; color:var(--blue); font-size:13px;">${escapeHtml(d.kode_kategori)}</div>
         <div style="font-weight:600; color:var(--text);">${escapeHtml(d.kategori)}</div>
@@ -1209,8 +1281,8 @@
           <div style="font-size:15px; font-weight:700; color:var(--text);">${escapeHtml(d.nama_barang)}</div>
         </div>
         <div style="background:var(--bg); border-radius:10px; padding:16px;">
-          <div style="font-size:11px; color:var(--muted); font-weight:600; margin-bottom:6px; text-transform:uppercase; letter-spacing:.5px;">Tanggal Input</div>
-          <div style="font-size:15px; font-weight:700; color:var(--text);">${escapeHtml(d.tanggal)}</div>
+          <div style="font-size:11px; color:var(--muted); font-weight:600; margin-bottom:6px; text-transform:uppercase; letter-spacing:.5px;">Tgl Keluar</div>
+          <div style="font-size:15px; font-weight:700; color:var(--text);">${escapeHtml(formatTanggalPendek(d.tanggal))}</div>
         </div>
         <div style="background:var(--bg); border-radius:10px; padding:16px;">
           <div style="font-size:11px; color:var(--muted); font-weight:600; margin-bottom:6px; text-transform:uppercase; letter-spacing:.5px;">Jumlah Keluar</div>

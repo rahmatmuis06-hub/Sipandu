@@ -1984,6 +1984,7 @@ class WaBotEngineService
 
                 $totalDisetujui = 0;
                 $hasPersediaanIdCol = Schema::hasColumn('transaksi_keluar_persediaan', 'persediaan_id');
+                $hasPermintaanIdCol = Schema::hasColumn('transaksi_keluar_persediaan', 'permintaan_persediaan_id');
                 $hasBatchAlokasiCol = Schema::hasColumn('transaksi_keluar_persediaan', 'batch_alokasi');
                 $hasKeteranganCol = Schema::hasColumn('transaksi_keluar_persediaan', 'keterangan');
 
@@ -2013,6 +2014,9 @@ class WaBotEngineService
                     ];
                     if ($hasPersediaanIdCol) {
                         $trx['persediaan_id'] = $pers->id;
+                    }
+                    if ($hasPermintaanIdCol) {
+                        $trx['permintaan_persediaan_id'] = $permintaan->id;
                     }
                     if ($hasBatchAlokasiCol) {
                         $trx['batch_alokasi'] = json_encode($fifo['alokasi']);

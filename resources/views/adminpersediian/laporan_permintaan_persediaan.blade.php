@@ -95,8 +95,11 @@
   th { padding: 12px 18px; text-align: left; font-size: 11px; font-weight: 700; color: var(--blue); text-transform: uppercase; border-bottom: 1px solid var(--border); }
   td { padding: 13px 18px; font-size: 13px; color: var(--text); border-bottom: 1px solid var(--border); vertical-align: middle; }
   
-  .id-badge { display: inline-block; padding: 3px 9px; border-radius: 7px; background: #EEF2FF; color: var(--blue); font-size: 11.5px; font-weight: 700; }
-  .status-badge { display: inline-block; padding: 4px 11px; border-radius: 20px; font-size: 11px; font-weight: 700; text-transform: capitalize;}
+  .id-badge { display: inline-block; padding: 3px 9px; border-radius: 7px; background: #EEF2FF; color: var(--blue); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+  .status-badge { display: inline-block; padding: 4px 11px; border-radius: 20px; font-size: 11px; font-weight: 700; text-transform: capitalize; white-space: nowrap; }
+  .status-disetujui { background: #ECFDF5; color: #047857; }
+  .status-pending { background: #FFFBEB; color: #B45309; }
+  .status-ditolak { background: #FEF2F2; color: #B91C1C; }
   
   .tab-panel { display: none; }
   .tab-panel.active { display: block; }
@@ -163,6 +166,10 @@
             <label for="tanggal_selesai">Sampai</label>
             <input type="date" id="tanggal_selesai" name="tanggal_selesai" class="filter-input" value="{{ $tanggalSelesai ?? request('tanggal_selesai') }}" min="{{ $tanggalMulai ?? request('tanggal_mulai') }}">
           </div>
+          <select name="jenis_tanggal" class="filter-select" onchange="this.form.submit()" title="Pilih dasar tanggal yang difilter">
+            <option value="tanggal_permintaan" {{ ($jenisTanggal ?? request('jenis_tanggal')) !== 'tanggal_penerimaan' ? 'selected' : '' }}>Filter: Tgl Permintaan</option>
+            <option value="tanggal_penerimaan" {{ ($jenisTanggal ?? request('jenis_tanggal')) === 'tanggal_penerimaan' ? 'selected' : '' }}>Filter: Tgl Disetujui / Keluar</option>
+          </select>
           <select name="status" class="filter-select" onchange="this.form.submit()">
             <option value="">Semua Status</option>
             <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Pending / Diproses</option>
@@ -171,21 +178,22 @@
             <option value="dibatalkan" {{ request('status') === 'dibatalkan' ? 'selected' : '' }}>Dibatalkan</option>
           </select>
           <button type="submit" class="btn-filter">Terapkan</button>
-          @if(request()->hasAny(['search', 'tanggal_mulai', 'tanggal_selesai', 'tanggal_input', 'status']))
+          @if(request()->hasAny(['search', 'tanggal_mulai', 'tanggal_selesai', 'tanggal_input', 'status']) || request('jenis_tanggal') === 'tanggal_penerimaan')
             <a href="{{ route('adminpersediaan.laporan-permintaan-persediaan') }}" class="filter-input" style="background:#FEF2F2;color:#EF4444;padding:10px 16px;text-decoration:none;border-color:#FECACA;font-weight:600;">Reset</a>
           @endif
         </div>
       </form>
+      @php $labelBasisTanggal = ($jenisTanggal ?? 'tanggal_permintaan') === 'tanggal_penerimaan' ? 'Tgl Disetujui / Keluar' : 'Tgl Permintaan'; @endphp
       @if(!empty($tanggalMulai) || !empty($tanggalSelesai) || !empty($tanggalInput))
         <div style="margin-top: 10px;">
           @if(!empty($tanggalMulai) && !empty($tanggalSelesai))
-            <span class="periode-pill">Periode: {{ \Carbon\Carbon::parse($tanggalMulai)->format('d/m/Y') }} s/d {{ \Carbon\Carbon::parse($tanggalSelesai)->format('d/m/Y') }}</span>
+            <span class="periode-pill">Periode: {{ \Carbon\Carbon::parse($tanggalMulai)->format('d/m/Y') }} s/d {{ \Carbon\Carbon::parse($tanggalSelesai)->format('d/m/Y') }} &bull; {{ $labelBasisTanggal }}</span>
           @elseif(!empty($tanggalMulai))
-            <span class="periode-pill">Mulai: {{ \Carbon\Carbon::parse($tanggalMulai)->format('d/m/Y') }}</span>
+            <span class="periode-pill">Mulai: {{ \Carbon\Carbon::parse($tanggalMulai)->format('d/m/Y') }} &bull; {{ $labelBasisTanggal }}</span>
           @elseif(!empty($tanggalSelesai))
-            <span class="periode-pill">Sampai: {{ \Carbon\Carbon::parse($tanggalSelesai)->format('d/m/Y') }}</span>
+            <span class="periode-pill">Sampai: {{ \Carbon\Carbon::parse($tanggalSelesai)->format('d/m/Y') }} &bull; {{ $labelBasisTanggal }}</span>
           @elseif(!empty($tanggalInput))
-            <span class="periode-pill">Tanggal: {{ \Carbon\Carbon::parse($tanggalInput)->format('d/m/Y') }}</span>
+            <span class="periode-pill">Tanggal: {{ \Carbon\Carbon::parse($tanggalInput)->format('d/m/Y') }} &bull; {{ $labelBasisTanggal }}</span>
           @endif
         </div>
       @endif
@@ -335,26 +343,71 @@
             <table>
             <thead>
                 <tr>
-                <th>ID</th><th>Pemohon</th><th>Item Diminta</th><th>Tanggal</th><th>Status</th>
+                <th>ID</th><th>Pemohon</th><th>Item Diminta &amp; Disetujui</th><th>Jumlah</th><th>Tgl Permintaan</th><th>Tgl Disetujui</th><th>Status</th>
                 </tr>
             </thead>
             <tbody>
                 @forelse($permintaan as $item)
-                @php $dItems = $item->items ?? collect(); @endphp
+                @php
+                  $dItems = $item->items ?? collect();
+                  $isApproved = in_array($item->status, ['disetujui', 'disetujui_kasubag', 'disetujui_admin', 'selesai']);
+                  $totalDiminta = $dItems->count() > 0 ? (int) $dItems->sum('jumlah_diminta') : (int) ($item->jumlah_diminta ?? 0);
+                  $totalDisetujui = $dItems->count() > 0
+                    ? (int) $dItems->sum(fn($d) => $d->jumlah_disetujui ?? $d->jumlah_diminta)
+                    : (int) ($item->jumlah_disetujui ?? $item->jumlah_diminta ?? 0);
+                  $satuanTunggal = $dItems->count() > 1 ? 'Item' : ($dItems->first()->satuan ?? ($item->satuan ?? 'Unit'));
+                  $isAdjusted = $isApproved && $totalDisetujui !== $totalDiminta;
+                @endphp
                 <tr>
                 <td><span class="id-badge">REQ-{{ str_pad($item->id, 4, '0', STR_PAD_LEFT) }}</span></td>
-                <td><strong>{{ $item->nama_lengkap ?? ($item->user->name ?? '-') }}</strong></td>
+                <td><strong>{{ $item->user->name ?? ($item->nama_lengkap ?: '-') }}</strong></td>
                 <td style="font-size:12.5px">
                   @if($dItems->count() > 1)
-                    <strong>{{ $dItems->count() }} Macam Barang</strong> (Total {{ $dItems->sum('jumlah_diminta') }} item):
-                    <div style="font-size:11.5px; color:#475569; margin-top:2px;">
-                      {{ $dItems->map(fn($d) => $d->nama_barang . ' (' . $d->jumlah_diminta . ' ' . ($d->satuan ?? 'Unit') . ')')->join(', ') }}
+                    <strong>{{ $dItems->count() }} Macam Barang</strong>
+                    <div style="font-size:11.5px; color:#475569; margin-top:3px; line-height:1.45;">
+                      @foreach($dItems as $d)
+                        @php
+                          $dDiminta = (int) $d->jumlah_diminta;
+                          $dDisetujui = $d->jumlah_disetujui !== null ? (int) $d->jumlah_disetujui : $dDiminta;
+                          $dSat = $d->satuan ?? ($d->persediaan->satuan ?? 'Unit');
+                        @endphp
+                        <div>
+                          &bull; {{ $d->nama_barang }}
+                          @if($isApproved && $d->jumlah_disetujui !== null && $dDisetujui !== $dDiminta)
+                            <span style="color:#B45309; font-weight:700;">(Diminta: {{ $dDiminta }} &rarr; Disetujui: {{ $dDisetujui }} {{ $dSat }})</span>
+                          @else
+                            <span>({{ $dDiminta }} {{ $dSat }})</span>
+                          @endif
+                        </div>
+                      @endforeach
                     </div>
                   @else
-                    {{ $dItems->first()->nama_barang ?? ($item->nama_barang ?: ($item->persediaan->nama_barang ?? '-')) }} ({{ $dItems->first()->jumlah_diminta ?? $item->jumlah_diminta }} {{ $dItems->first()->satuan ?? ($item->satuan ?? 'Unit') }})
+                    {{ $dItems->first()->nama_barang ?? ($item->nama_barang ?: ($item->persediaan->nama_barang ?? '-')) }}
+                    @if($isAdjusted)
+                      <div style="font-size:11px; color:#B45309; font-weight:700; margin-top:2px;">
+                        Disesuaikan: Diminta {{ $totalDiminta }} &rarr; Disetujui {{ $totalDisetujui }} {{ $satuanTunggal }}
+                      </div>
+                    @endif
                   @endif
                 </td>
-                <td>{{ \Carbon\Carbon::parse($item->tanggal_permintaan)->format('d M Y') }}</td>
+                <td style="white-space:nowrap;">
+                  <div style="font-size:12.5px; font-weight:700; color:var(--text);">Diminta: {{ $totalDiminta }} {{ $satuanTunggal }}</div>
+                  @if($isApproved)
+                    <div style="font-size:12px; font-weight:700; color:{{ $isAdjusted ? '#B45309' : '#059669' }}; margin-top:2px;">
+                      Disetujui: {{ $totalDisetujui }} {{ $satuanTunggal }}
+                    </div>
+                  @else
+                    <div style="font-size:11.5px; color:var(--muted); margin-top:2px;">Disetujui: -</div>
+                  @endif
+                </td>
+                <td style="white-space:nowrap;">{{ $item->tanggal_permintaan ? \Carbon\Carbon::parse($item->tanggal_permintaan)->format('d M Y') : '-' }}</td>
+                <td style="white-space:nowrap;">
+                  @if($item->tanggal_penerimaan)
+                    <strong style="color:#059669;">{{ \Carbon\Carbon::parse($item->tanggal_penerimaan)->format('d M Y') }}</strong>
+                  @else
+                    <span style="color:var(--muted);">-</span>
+                  @endif
+                </td>
                 <td>
                     @php 
                         $statusColor = 'status-pending';
@@ -367,7 +420,7 @@
                 </td>
                 </tr>
                 @empty
-                <tr><td colspan="5" style="text-align:center; padding:20px;">Belum ada data permintaan</td></tr>
+                <tr><td colspan="7" style="text-align:center; padding:20px;">Belum ada data permintaan</td></tr>
                 @endforelse
             </tbody>
             </table>

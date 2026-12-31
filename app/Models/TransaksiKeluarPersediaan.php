@@ -14,6 +14,7 @@ class TransaksiKeluarPersediaan extends Model
     
     protected $fillable = [
         'persediaan_id',
+        'permintaan_persediaan_id',
         'tanggal_input',     // ✅ Sesuai "Tanggal Input"
         'kode_kategori',     // ✅ Sesuai "Kota Kategori"
         'kategori',          // ✅ Sesuai "Kategori"
@@ -60,6 +61,9 @@ class TransaksiKeluarPersediaan extends Model
             if (!\Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'keterangan')) {
                 unset($model->keterangan);
             }
+            if (!\Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'permintaan_persediaan_id')) {
+                unset($model->permintaan_persediaan_id);
+            }
         });
     }
 
@@ -77,6 +81,11 @@ class TransaksiKeluarPersediaan extends Model
     public function getKodeUnikBarangAttribute(): string
     {
         return trim((string) $this->kode_kategori).'-'.trim((string) $this->kode_barang);
+    }
+
+    public function getTanggalInputFormatAttribute(): string
+    {
+        return $this->tanggal_input ? $this->tanggal_input->format('d/m/Y') : '-';
     }
 
     public function getNoAttribute(): string
@@ -182,5 +191,13 @@ class TransaksiKeluarPersediaan extends Model
     public function persediaan()
     {
         return $this->belongsTo(Persediaan::class);
+    }
+
+    /**
+     * Relasi ke permintaan persediaan asal (bila berasal dari permintaan pegawai)
+     */
+    public function permintaanPersediaan(): BelongsTo
+    {
+        return $this->belongsTo(PermintaanPersediaan::class, 'permintaan_persediaan_id');
     }
 }

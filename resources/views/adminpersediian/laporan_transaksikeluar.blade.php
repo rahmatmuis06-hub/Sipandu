@@ -204,6 +204,47 @@
   .font-mono { font-family: 'Monaco', monospace; }
   .text-danger { color: var(--danger) !important; font-weight: 700; }
   .text-muted { color: var(--muted); }
+  .cell-wrap { white-space: normal; min-width: 170px; max-width: 240px; line-height: 1.4; }
+  .req-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 4px 9px; border-radius: 7px; background: #EFF6FF;
+    color: #1D4ED8; border: 1px solid #BFDBFE;
+    font-size: 11.5px; font-weight: 700; text-decoration: none; white-space: nowrap;
+  }
+  .req-badge:hover { background: #DBEAFE; }
+  .manual-badge {
+    display: inline-block; padding: 4px 9px; border-radius: 7px;
+    background: #F1F5F9; color: #475569; border: 1px solid #E2E8F0;
+    font-size: 11.5px; font-weight: 600; white-space: nowrap;
+  }
+  .btn-detail-row {
+    padding: 6px 12px; border-radius: 8px; border: 1px solid #BFDBFE;
+    background: #EFF6FF; color: #1D4ED8; font-family: inherit;
+    font-size: 12px; font-weight: 700; cursor: pointer; transition: all .15s;
+  }
+  .btn-detail-row:hover { background: #DBEAFE; border-color: #93C5FD; }
+
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center;
+    z-index: 1200; opacity: 0; visibility: hidden; transition: all .2s ease; padding: 16px;
+  }
+  .modal-overlay.show { opacity: 1; visibility: visible; }
+  .modal-box {
+    background: var(--surface); border-radius: 18px; width: 100%; max-width: 640px;
+    max-height: 90vh; display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  }
+  .modal-head {
+    padding: 18px 24px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    background: #F8FAFF;
+  }
+  .modal-body { padding: 22px 24px; overflow-y: auto; flex: 1; }
+  .modal-foot {
+    padding: 14px 24px; border-top: 1px solid var(--border);
+    background: #FAFBFF; display: flex; justify-content: flex-end; gap: 10px;
+  }
 
   .table-footer {
     display: flex; align-items: center; justify-content: space-between;
@@ -263,7 +304,7 @@
     <form method="GET" action="{{ route('adminpersediaan.laporan-transaksi-keluar') }}">
       <div class="filter-row">
         <div class="filter-group">
-          <input type="text" name="search" class="filter-input" placeholder="Cari kode barang, nama barang, no transaksi..." value="{{ request('search') }}" style="width: 260px;">
+          <input type="text" name="search" class="filter-input" placeholder="Cari barang, pemohon, REQ-xxxx, keterangan..." value="{{ request('search') }}" style="width: 280px;">
         </div>
         <div class="date-range-group">
           <label for="tanggal_mulai">Dari</label>
@@ -349,35 +390,115 @@
         <table>
           <thead>
             <tr>
-              <th width="5%">No</th>
-              <th width="10%">Tanggal</th>
-              <th width="18%">Kode Unik Barang</th>
-              <th width="15%">Kategori</th>
-              <th width="20%">Nama Barang</th>
-              <th width="8%">Jml Keluar</th>
-              <th width="10%">Harga</th>
-              <th width="10%">Total</th>
+              <th width="4%">No</th>
+              <th width="8%">Tgl Keluar</th>
+              <th width="9%">ID Request</th>
+              <th width="18%">Pemohon / Penerima</th>
+              <th width="12%">Kode Unik Barang</th>
+              <th width="11%">Kategori</th>
+              <th width="15%">Nama Barang</th>
+              <th width="7%">Jml Keluar</th>
+              <th width="6%">Harga</th>
+              <th width="6%">Total</th>
+              <th width="4%">Detail</th>
             </tr>
           </thead>
           @php $fifoEnabled = $fifoEnabled ?? \App\Services\PersediaanBatchService::isFifoEnabled(); @endphp
           <tbody>
             @forelse($transaksi as $index => $item)
+            @php
+              $tglKeluarFmt = $item->tanggal_input ? \Carbon\Carbon::parse($item->tanggal_input)->format('d/m/Y') : '-';
+              $meta = ($keluarMetaMap[$item->id] ?? null) ?: [
+                  'permintaan_id'      => null,
+                  'request_code'       => null,
+                  'sumber'             => 'Pengeluaran Admin',
+                  'pemohon'            => $item->user->name ?? 'Admin Persediaan',
+                  'admin_input'        => $item->user->name ?? 'Admin Persediaan',
+                  'tujuan'             => trim((string) ($item->keterangan ?? '')),
+                  'tanggal_permintaan' => null,
+                  'tanggal_disetujui'  => $tglKeluarFmt,
+                  'jumlah_diminta'     => null,
+                  'jumlah_disetujui'   => (int) ($item->jumlah_keluar ?? 0),
+                  'satuan'             => $item->satuan ?? ($item->persediaan->satuan ?? 'Unit'),
+                  'is_adjusted'        => false,
+                  'keterangan'         => trim((string) ($item->keterangan ?? '')),
+              ];
+              $satuanRow = $meta['satuan'] ?? ($item->satuan ?? ($item->persediaan->satuan ?? 'Unit'));
+              $detailPayload = [
+                  'sumber'             => $meta['sumber'],
+                  'request_code'       => $meta['request_code'],
+                  'permintaan_id'      => $meta['permintaan_id'],
+                  'permintaan_url'     => !empty($meta['permintaan_id']) ? route('adminpersediaan.permintaan.show', $meta['permintaan_id']) : null,
+                  'pemohon'            => $meta['pemohon'],
+                  'admin_input'        => $meta['admin_input'],
+                  'tujuan'             => $meta['tujuan'],
+                  'keterangan'         => $meta['keterangan'],
+                  'tanggal_permintaan' => $meta['tanggal_permintaan'],
+                  'tanggal_keluar'     => $tglKeluarFmt,
+                  'kode_unik_barang'   => $item->kode_unik_barang,
+                  'kategori'           => $item->kategori ?? '-',
+                  'nama_barang'        => $item->nama_barang ?? '-',
+                  'jumlah_diminta'     => $meta['jumlah_diminta'],
+                  'jumlah_keluar'      => (int) ($item->jumlah_keluar ?? 0),
+                  'satuan'             => $satuanRow,
+                  'is_adjusted'        => (bool) ($meta['is_adjusted'] ?? false),
+                  'harga'              => (float) ($item->getRawOriginal('harga') ?? $item->harga ?? 0),
+                  'total'              => (float) ($item->getRawOriginal('total') ?? $item->total ?? 0),
+                  'fifo_groups'        => !empty($fifoEnabled) ? $item->getFifoPriceGroups() : [],
+              ];
+            @endphp
             <tr>
               <td>{{ ($transaksi instanceof \Illuminate\Pagination\LengthAwarePaginator) ? ($transaksi->currentPage() - 1) * $transaksi->perPage() + $loop->iteration : $loop->iteration }}</td>
-              <td><strong>{{ \Carbon\Carbon::parse($item->tanggal_input)->format('d/m/Y') }}</strong></td>
+              <td>
+                <strong>{{ $tglKeluarFmt }}</strong>
+                @if(!empty($meta['tanggal_permintaan']) && $meta['tanggal_permintaan'] !== $tglKeluarFmt)
+                  <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Minta: {{ $meta['tanggal_permintaan'] }}</div>
+                @endif
+              </td>
+              <td>
+                @if(!empty($meta['request_code']) && !empty($meta['permintaan_id']))
+                  <a href="{{ route('adminpersediaan.permintaan.show', $meta['permintaan_id']) }}" class="req-badge" title="Lihat detail permintaan">
+                    {{ $meta['request_code'] }}
+                  </a>
+                @elseif(!empty($meta['request_code']))
+                  <span class="req-badge">{{ $meta['request_code'] }}</span>
+                @else
+                  <span class="manual-badge">Manual Admin</span>
+                @endif
+              </td>
+              <td class="cell-wrap">
+                <div style="font-weight:700; color:var(--text);">
+                  {{ $meta['sumber'] === 'Permintaan Pegawai' ? $meta['pemohon'] : 'Admin: ' . $meta['pemohon'] }}
+                </div>
+                @if(!empty($meta['tujuan']))
+                  <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;" title="{{ $meta['tujuan'] }}">
+                    {{ Str::limit($meta['tujuan'], 48) }}
+                  </div>
+                @endif
+              </td>
               <td class="font-mono"><strong>{{ $item->kode_unik_barang }}</strong></td>
               <td>{{ $item->kategori ?? '-' }}</td>
-              <td>{{ Str::limit($item->nama_barang ?? '-', 35) }}</td>
-              <!-- Diubah: Menambahkan pemanggilan relasi satuan ke persediaan ($item->persediaan->satuan) -->
+              <td style="white-space:normal; min-width:150px; max-width:220px;">{{ Str::limit($item->nama_barang ?? '-', 45) }}</td>
               <td class="text-danger">
-                  <strong>{{ number_format($item->jumlah_keluar ?? 0, 0, ',', '.') }} {{ $item->satuan }}</strong>
+                <strong>{{ number_format($item->jumlah_keluar ?? 0, 0, ',', '.') }} {{ $satuanRow }}</strong>
+                @if(!empty($meta['is_adjusted']) && $meta['jumlah_diminta'] !== null)
+                  <div style="font-size:11px; color:#B45309; font-weight:700; margin-top:2px;">Diminta: {{ number_format($meta['jumlah_diminta'], 0, ',', '.') }} {{ $satuanRow }}</div>
+                @endif
               </td>
               <td class="font-mono">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'harga', 'mode' => 'web'])</td>
               <td class="font-mono text-danger">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'total', 'mode' => 'web'])</td>
+              <td>
+                <button type="button"
+                  class="btn-detail-row"
+                  data-detail='{{ json_encode($detailPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) }}'
+                  onclick="openDetailKeluar(this)">
+                  Detail
+                </button>
+              </td>
             </tr>
             @empty
             <tr>
-              <td colspan="8" style="text-align:center; padding:60px; color:var(--muted);">
+              <td colspan="11" style="text-align:center; padding:60px; color:var(--muted);">
                 Belum ada data transaksi keluar pada filter ini.
               </td>
             </tr>
@@ -403,7 +524,160 @@
   </div>
 </main>
 
+<div id="detailKeluarModal" class="modal-overlay" aria-hidden="true">
+  <div class="modal-box">
+    <div class="modal-head">
+      <div>
+        <h3 style="font-size:17px; font-weight:800; color:var(--text);">Detail Transaksi Keluar</h3>
+        <p id="detailKeluarSubtitle" style="font-size:12.5px; color:var(--text-muted); margin-top:2px;"></p>
+      </div>
+      <button type="button" onclick="closeDetailKeluar()" style="width:32px; height:32px; border-radius:8px; border:1px solid var(--border); background:#fff; cursor:pointer; font-size:18px; color:var(--text-muted);">&times;</button>
+    </div>
+    <div class="modal-body" id="detailKeluarBody"></div>
+    <div class="modal-foot">
+      <button type="button" onclick="closeDetailKeluar()" style="padding:9px 18px; border-radius:9px; border:1px solid var(--border); background:#fff; color:var(--text); font-weight:600; font-family:inherit; cursor:pointer;">Tutup</button>
+    </div>
+  </div>
+</div>
+
 <script>
+  function escapeHtml(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatRupiah(angka) {
+    return 'Rp ' + new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0 }).format(Math.round(Number(angka) || 0));
+  }
+
+  function openDetailKeluar(btn) {
+    let d = {};
+    try {
+      d = JSON.parse(btn.getAttribute('data-detail') || '{}');
+    } catch (e) {
+      return;
+    }
+
+    const subtitleParts = [d.sumber || 'Pengeluaran'];
+    if (d.request_code) subtitleParts.push(d.request_code);
+    document.getElementById('detailKeluarSubtitle').textContent = subtitleParts.join(' • ');
+
+    const isPermintaan = d.sumber === 'Permintaan Pegawai';
+    const linkHtml = d.permintaan_url
+      ? `<a href="${escapeHtml(d.permintaan_url)}" style="display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:8px; background:#2563EB; color:#fff; text-decoration:none; font-size:12px; font-weight:700;">Lihat Detail Permintaan (${escapeHtml(d.request_code || '')}) &rarr;</a>`
+      : '';
+
+    const qtyUnit = d.satuan ? ` ${escapeHtml(d.satuan)}` : '';
+    let qtyComparisonHtml = `<div style="font-size:18px; font-weight:800; color:var(--danger);">${Number(d.jumlah_keluar || 0).toLocaleString('id-ID')}${qtyUnit}</div>`;
+    if (d.jumlah_diminta !== null && d.jumlah_diminta !== undefined) {
+      qtyComparisonHtml = `
+        <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:baseline;">
+          <span style="font-size:13px; color:#475569;">Diminta: <strong style="color:var(--text);">${Number(d.jumlah_diminta).toLocaleString('id-ID')}${qtyUnit}</strong></span>
+          <span style="font-size:13px; color:${d.is_adjusted ? '#B45309' : '#059669'};">Disetujui / Keluar: <strong>${Number(d.jumlah_keluar || 0).toLocaleString('id-ID')}${qtyUnit}</strong></span>
+        </div>
+        ${d.is_adjusted ? '<div style="margin-top:6px; font-size:11.5px; color:#92400E; background:#FFFBEB; border:1px solid #FDE68A; padding:6px 10px; border-radius:8px;">Jumlah yang disetujui &amp; keluar berbeda dari pengajuan awal pemohon.</div>' : ''}
+      `;
+    }
+
+    let fifoHtml = '';
+    if (Array.isArray(d.fifo_groups) && d.fifo_groups.length > 1) {
+      const fifoRows = d.fifo_groups.map((g, idx) => `
+        <tr>
+          <td style="padding:7px 10px; border-bottom:1px solid #E2E8F0;">Harga #${idx + 1}</td>
+          <td style="padding:7px 10px; border-bottom:1px solid #E2E8F0; text-align:right;">${Number(g.qty || 0).toLocaleString('id-ID')}${qtyUnit}</td>
+          <td style="padding:7px 10px; border-bottom:1px solid #E2E8F0; text-align:right; font-family:monospace;">${formatRupiah(g.harga_satuan)}</td>
+          <td style="padding:7px 10px; border-bottom:1px solid #E2E8F0; text-align:right; font-family:monospace; font-weight:700;">${formatRupiah(g.subtotal ?? ((g.qty || 0) * (g.harga_satuan || 0)))}</td>
+        </tr>
+      `).join('');
+      fifoHtml = `
+        <div style="margin-top:14px; border:1px solid #A7F3D0; border-radius:10px; overflow:hidden;">
+          <div style="padding:8px 12px; background:#ECFDF5; font-size:12px; font-weight:700; color:#065F46;">Rincian Harga Keluar (FIFO — ${d.fifo_groups.length} Harga)</div>
+          <table style="width:100%; border-collapse:collapse; font-size:12px; white-space:normal;">
+            <tbody>${fifoRows}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    document.getElementById('detailKeluarBody').innerHTML = `
+      <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:12px; padding:14px 16px; margin-bottom:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <span style="font-size:12px; font-weight:800; color:#1D4ED8; text-transform:uppercase;">
+            ${escapeHtml(d.sumber || 'Pengeluaran')}${d.request_code ? ' &bull; ' + escapeHtml(d.request_code) : ''}
+          </span>
+          ${linkHtml}
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:13px;">
+          <div>
+            <div style="font-size:11px; color:#64748B; font-weight:700; text-transform:uppercase;">${isPermintaan ? 'Pemohon / Diambil Oleh' : 'Diinput Oleh Admin'}</div>
+            <div style="font-weight:700; color:var(--text); margin-top:2px;">${escapeHtml(d.pemohon || '-')}</div>
+          </div>
+          <div>
+            <div style="font-size:11px; color:#64748B; font-weight:700; text-transform:uppercase;">Disetujui / Dicatat Oleh</div>
+            <div style="font-weight:600; color:var(--text); margin-top:2px;">${escapeHtml(d.admin_input || '-')}</div>
+          </div>
+          ${isPermintaan ? `
+          <div>
+            <div style="font-size:11px; color:#64748B; font-weight:700; text-transform:uppercase;">Tgl Pengajuan Permintaan</div>
+            <div style="font-weight:600; color:var(--text); margin-top:2px;">${escapeHtml(d.tanggal_permintaan || '-')}</div>
+          </div>` : ''}
+          <div>
+            <div style="font-size:11px; color:#64748B; font-weight:700; text-transform:uppercase;">Tgl Disetujui / Barang Keluar</div>
+            <div style="font-weight:700; color:#059669; margin-top:2px;">${escapeHtml(d.tanggal_keluar || '-')}</div>
+          </div>
+        </div>
+        <div style="margin-top:10px; padding-top:10px; border-top:1px dashed #BFDBFE;">
+          <div style="font-size:11px; color:#64748B; font-weight:700; text-transform:uppercase;">${isPermintaan ? 'Tujuan Penggunaan' : 'Keterangan'}</div>
+          <div style="font-size:13px; color:var(--text); margin-top:3px; line-height:1.5;">${escapeHtml(d.tujuan || d.keterangan || '-')}</div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+        <div style="background:var(--bg); padding:12px 14px; border-radius:10px;">
+          <div style="font-size:11px; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Barang</div>
+          <div style="font-weight:700; color:var(--text); margin-top:3px;">${escapeHtml(d.nama_barang || '-')}</div>
+          <div style="font-size:12px; color:var(--text-muted); margin-top:2px; font-family:monospace;">${escapeHtml(d.kode_unik_barang || '-')} &bull; ${escapeHtml(d.kategori || '-')}</div>
+        </div>
+        <div style="background:var(--bg); padding:12px 14px; border-radius:10px;">
+          <div style="font-size:11px; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Kuantitas</div>
+          <div style="margin-top:4px;">${qtyComparisonHtml}</div>
+        </div>
+        <div style="background:var(--bg); padding:12px 14px; border-radius:10px;">
+          <div style="font-size:11px; color:var(--text-muted); font-weight:700; text-transform:uppercase;">Harga Satuan</div>
+          <div style="font-weight:700; font-family:monospace; color:var(--text); margin-top:3px;">${formatRupiah(d.harga)}</div>
+        </div>
+        <div style="background:#FEF2F2; border:1px solid #FECACA; padding:12px 14px; border-radius:10px;">
+          <div style="font-size:11px; color:var(--danger); font-weight:700; text-transform:uppercase;">Total Nilai Keluar</div>
+          <div style="font-size:17px; font-weight:800; font-family:monospace; color:var(--danger); margin-top:3px;">${formatRupiah(d.total)}</div>
+        </div>
+      </div>
+      ${fifoHtml}
+    `;
+
+    const modal = document.getElementById('detailKeluarModal');
+    modal.classList.add('show');
+    modal.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeDetailKeluar() {
+    const modal = document.getElementById('detailKeluarModal');
+    modal.classList.remove('show');
+    modal.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+  }
+
+  document.getElementById('detailKeluarModal')?.addEventListener('click', function (e) {
+    if (e.target === this) closeDetailKeluar();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeDetailKeluar();
+  });
+
   (function () {
     const startInput = document.getElementById('tanggal_mulai');
     const endInput = document.getElementById('tanggal_selesai');

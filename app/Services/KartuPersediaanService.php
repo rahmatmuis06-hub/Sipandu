@@ -210,6 +210,385 @@ class KartuPersediaanService
     }
 
     /**
+     * Bangun peta metadata tampilan untuk daftar TransaksiKeluarPersediaan tanpa query N+1,
+     * berisi sumber pengeluaran, ID permintaan (REQ-xxxx), nama pemohon/pengambil, tujuan/keterangan,
+     * tanggal permintaan vs tanggal disetujui, serta perbandingan jumlah diminta vs disetujui/keluar.
+     *
+     * @param iterable<int, TransaksiKeluarPersediaan> $keluarList
+     * @return array<int, array<string, mixed>>
+     */
+    public static function resolveKeluarDisplayMap(iterable $keluarList): array
+    {
+        $rows = [];
+        foreach ($keluarList as $item) {
+            if ($item instanceof TransaksiKeluarPersediaan) {
+                $rows[] = $item;
+            }
+        }
+
+        if (empty($rows)) {
+            return [];
+        }
+
+        $hasPermintaanTable = Schema::hasTable('permintaan_persediaan');
+        $hasPermintaanIdCol = $hasPermintaanTable && Schema::hasColumn('transaksi_keluar_persediaan', 'permintaan_persediaan_id');
+        $hasDetailTable = $hasPermintaanTable && Schema::hasTable('detail_permintaan_persediaan');
+
+        // 1. Batch-load PermintaanPersediaan yang sudah terhubung langsung lewat permintaan_persediaan_id
+        $linkedPermintaanById = [];
+        if ($hasPermintaanIdCol) {
+            $missingPermIds = [];
+            foreach ($rows as $row) {
+                $pid = $row->permintaan_persediaan_id ?? null;
+                if (!$pid) {
+                    continue;
+                }
+                if ($row->relationLoaded('permintaanPersediaan') && $row->permintaanPersediaan) {
+                    $linkedPermintaanById[(int) $pid] = $row->permintaanPersediaan;
+                } else {
+                    $missingPermIds[(int) $pid] = (int) $pid;
+                }
+            }
+
+            if (!empty($missingPermIds)) {
+                $loaded = PermintaanPersediaan::with(['user', 'items'])
+                    ->whereIn('id', array_values($missingPermIds))
+                    ->get();
+                foreach ($loaded as $perm) {
+                    $linkedPermintaanById[(int) $perm->id] = $perm;
+                }
+            }
+        }
+
+        $resolvePermPemohon = static function (PermintaanPersediaan $perm): string {
+            $namaUser = trim((string) ($perm->user?->name ?? ''));
+            $namaLengkap = trim((string) ($perm->nama_lengkap ?? ''));
+            return $namaUser !== '' ? $namaUser : ($namaLengkap !== '' ? $namaLengkap : 'Pegawai');
+        };
+
+        $map = [];
+        $unlinkedRows = [];
+
+        foreach ($rows as $row) {
+            $pid = $hasPermintaanIdCol ? ($row->permintaan_persediaan_id ?? null) : null;
+            if ($pid && isset($linkedPermintaanById[(int) $pid])) {
+                /** @var PermintaanPersediaan $perm */
+                $perm = $linkedPermintaanById[(int) $pid];
+                $qtyKeluar = (int) ($row->jumlah_keluar ?? 0);
+                $matchedDetail = self::matchDetailForKeluar($perm, $row, $qtyKeluar);
+                $jumlahDiminta = $matchedDetail
+                    ? (int) $matchedDetail->jumlah_diminta
+                    : ($perm->jumlah_diminta !== null ? (int) $perm->jumlah_diminta : null);
+
+                $map[$row->id] = self::assembleKeluarMeta($row, [
+                    'permintaan_id'      => (int) $perm->id,
+                    'request_code'       => 'REQ-' . str_pad((string) $perm->id, 4, '0', STR_PAD_LEFT),
+                    'sumber'             => 'Permintaan Pegawai',
+                    'pemohon'            => $resolvePermPemohon($perm),
+                    'tujuan'             => trim((string) (preg_replace('/\s+/', ' ', (string) ($perm->tujuan_penggunaan ?? '')) ?? '')),
+                    'tanggal_permintaan' => $perm->tanggal_permintaan ? Carbon::parse($perm->tanggal_permintaan)->format('d/m/Y') : null,
+                    'tanggal_disetujui'  => $perm->tanggal_penerimaan
+                        ? Carbon::parse($perm->tanggal_penerimaan)->format('d/m/Y')
+                        : ($row->tanggal_input ? Carbon::parse($row->tanggal_input)->format('d/m/Y') : null),
+                    'jumlah_diminta'     => $jumlahDiminta,
+                ]);
+            } else {
+                $unlinkedRows[] = $row;
+            }
+        }
+
+        // 2. Untuk baris historis yang belum punya permintaan_persediaan_id, cocokkan batch dengan PermintaanPersediaan
+        if (!empty($unlinkedRows) && $hasPermintaanTable) {
+            $rowsNeedingLookup = [];
+            $persediaanIds = [];
+            $kodeBarangs = [];
+
+            foreach ($unlinkedRows as $row) {
+                $rawKet = trim((string) ($row->keterangan ?? ''));
+                $isTaggedPermintaan = $rawKet !== '' && preg_match('/^(?:Disetujui otomatis dari\s+)?Permintaan Pegawai\s*[:\-]\s*(.+)$/i', $rawKet);
+                if ($isTaggedPermintaan || $rawKet === '') {
+                    $rowsNeedingLookup[] = $row;
+                    if (!empty($row->persediaan_id)) {
+                        $persediaanIds[(int) $row->persediaan_id] = (int) $row->persediaan_id;
+                    }
+                    $kode = trim((string) ($row->kode_barang ?? ''));
+                    if ($kode !== '') {
+                        $kodeBarangs[$kode] = $kode;
+                    }
+                }
+            }
+
+            if (!empty($rowsNeedingLookup) && (!empty($persediaanIds) || !empty($kodeBarangs))) {
+                $approvedStatuses = ['disetujui', 'disetujui_admin', 'disetujui_kasubag', 'selesai'];
+                $candidates = [];
+
+                if ($hasDetailTable) {
+                    $details = DetailPermintaanPersediaan::with('permintaanPersediaan.user')
+                        ->where(function ($q) use ($persediaanIds, $kodeBarangs) {
+                            if (!empty($persediaanIds)) {
+                                $q->whereIn('persediaan_id', array_values($persediaanIds));
+                            }
+                            if (!empty($kodeBarangs)) {
+                                $method = !empty($persediaanIds) ? 'orWhere' : 'where';
+                                $q->{$method}(function ($sub) use ($kodeBarangs) {
+                                    $sub->whereIn('kode_barang', array_values($kodeBarangs));
+                                });
+                            }
+                        })
+                        ->whereHas('permintaanPersediaan', fn($q) => $q->whereIn('status', $approvedStatuses))
+                        ->orderBy('id', 'asc')
+                        ->get();
+
+                    foreach ($details as $detail) {
+                        $perm = $detail->permintaanPersediaan;
+                        if (!$perm) {
+                            continue;
+                        }
+                        $qty = (int) ($detail->jumlah_disetujui ?? $detail->jumlah_diminta ?? 0);
+                        if ($qty <= 0) {
+                            continue;
+                        }
+                        $cand = self::buildPermintaanCandidate($perm, $qty);
+                        $cand['permintaan_id'] = (int) $perm->id;
+                        $cand['request_code'] = 'REQ-' . str_pad((string) $perm->id, 4, '0', STR_PAD_LEFT);
+                        $cand['persediaan_id'] = $detail->persediaan_id ? (int) $detail->persediaan_id : null;
+                        $cand['kode_barang'] = strtolower(trim((string) ($detail->kode_barang ?? '')));
+                        $cand['jumlah_diminta'] = (int) $detail->jumlah_diminta;
+                        $cand['tanggal_permintaan'] = $perm->tanggal_permintaan ? Carbon::parse($perm->tanggal_permintaan)->format('d/m/Y') : null;
+                        $cand['tanggal_disetujui'] = $perm->tanggal_penerimaan ? Carbon::parse($perm->tanggal_penerimaan)->format('d/m/Y') : null;
+                        $candidates[] = $cand;
+                    }
+                }
+
+                $singleQuery = PermintaanPersediaan::with('user')
+                    ->whereIn('status', $approvedStatuses)
+                    ->where(function ($q) use ($persediaanIds, $kodeBarangs) {
+                        if (!empty($persediaanIds)) {
+                            $q->whereIn('persediaan_id', array_values($persediaanIds));
+                        }
+                        if (!empty($kodeBarangs)) {
+                            $method = !empty($persediaanIds) ? 'orWhere' : 'where';
+                            $q->{$method}(function ($sub) use ($kodeBarangs) {
+                                $sub->whereIn('kode_barang', array_values($kodeBarangs));
+                            });
+                        }
+                    })
+                    ->orderBy('id', 'asc');
+
+                if ($hasDetailTable) {
+                    $singleQuery->doesntHave('items');
+                }
+
+                foreach ($singleQuery->get() as $perm) {
+                    $qty = (int) ($perm->jumlah_disetujui ?? $perm->jumlah_diminta ?? 0);
+                    if ($qty <= 0) {
+                        continue;
+                    }
+                    $cand = self::buildPermintaanCandidate($perm, $qty);
+                    $cand['permintaan_id'] = (int) $perm->id;
+                    $cand['request_code'] = 'REQ-' . str_pad((string) $perm->id, 4, '0', STR_PAD_LEFT);
+                    $cand['persediaan_id'] = $perm->persediaan_id ? (int) $perm->persediaan_id : null;
+                    $cand['kode_barang'] = strtolower(trim((string) ($perm->kode_barang ?? '')));
+                    $cand['jumlah_diminta'] = (int) $perm->jumlah_diminta;
+                    $cand['tanggal_permintaan'] = $perm->tanggal_permintaan ? Carbon::parse($perm->tanggal_permintaan)->format('d/m/Y') : null;
+                    $cand['tanggal_disetujui'] = $perm->tanggal_penerimaan ? Carbon::parse($perm->tanggal_penerimaan)->format('d/m/Y') : null;
+                    $candidates[] = $cand;
+                }
+
+                $matchesItem = static function (TransaksiKeluarPersediaan $keluar, array $cand): bool {
+                    $kPersId = $keluar->persediaan_id ? (int) $keluar->persediaan_id : null;
+                    if ($kPersId !== null && $cand['persediaan_id'] !== null) {
+                        return $kPersId === $cand['persediaan_id'];
+                    }
+                    $kKode = strtolower(trim((string) ($keluar->kode_barang ?? '')));
+                    return $kKode !== '' && $cand['kode_barang'] !== '' && $kKode === $cand['kode_barang'];
+                };
+
+                if (!empty($candidates)) {
+                    // Pass 1: Transaksi dengan penanda Permintaan Pegawai
+                    foreach ($rowsNeedingLookup as $row) {
+                        $rawKet = trim((string) ($row->keterangan ?? ''));
+                        if ($rawKet === '' || !preg_match('/^(?:Disetujui otomatis dari\s+)?Permintaan Pegawai\s*[:\-]\s*(.+)$/i', $rawKet)) {
+                            continue;
+                        }
+                        $tgl = self::normalizeDate($row->tanggal_input ?: $row->created_at);
+                        $qtyTotal = (int) ($row->jumlah_keluar ?? 0);
+
+                        foreach ($candidates as $idx => $cand) {
+                            if (
+                                !$cand['used']
+                                && $matchesItem($row, $cand)
+                                && $cand['date'] === $tgl
+                                && $cand['qty'] === $qtyTotal
+                                && $cand['nama'] !== ''
+                                && stripos($rawKet, $cand['nama']) !== false
+                            ) {
+                                $candidates[$idx]['used'] = true;
+                                $map[$row->id] = self::assembleKeluarMeta($row, [
+                                    'permintaan_id'      => $cand['permintaan_id'],
+                                    'request_code'       => $cand['request_code'],
+                                    'sumber'             => 'Permintaan Pegawai',
+                                    'pemohon'            => $cand['nama'],
+                                    'tujuan'             => $cand['tujuan'],
+                                    'tanggal_permintaan' => $cand['tanggal_permintaan'],
+                                    'tanggal_disetujui'  => $cand['tanggal_disetujui'] ?: ($row->tanggal_input ? Carbon::parse($row->tanggal_input)->format('d/m/Y') : null),
+                                    'jumlah_diminta'     => $cand['jumlah_diminta'],
+                                ]);
+                                break;
+                            }
+                        }
+                    }
+
+                    // Pass 2: Transaksi legacy dengan keterangan kosong
+                    foreach ($rowsNeedingLookup as $row) {
+                        if (isset($map[$row->id])) {
+                            continue;
+                        }
+                        $rawKet = trim((string) ($row->keterangan ?? ''));
+                        if ($rawKet !== '') {
+                            continue;
+                        }
+                        $tgl = self::normalizeDate($row->tanggal_input ?: $row->created_at);
+                        $qtyTotal = (int) ($row->jumlah_keluar ?? 0);
+
+                        foreach ($candidates as $idx => $cand) {
+                            if (!$cand['used'] && $matchesItem($row, $cand) && $cand['date'] === $tgl && $cand['qty'] === $qtyTotal) {
+                                $candidates[$idx]['used'] = true;
+                                $map[$row->id] = self::assembleKeluarMeta($row, [
+                                    'permintaan_id'      => $cand['permintaan_id'],
+                                    'request_code'       => $cand['request_code'],
+                                    'sumber'             => 'Permintaan Pegawai',
+                                    'pemohon'            => $cand['nama'],
+                                    'tujuan'             => $cand['tujuan'],
+                                    'tanggal_permintaan' => $cand['tanggal_permintaan'],
+                                    'tanggal_disetujui'  => $cand['tanggal_disetujui'] ?: ($row->tanggal_input ? Carbon::parse($row->tanggal_input)->format('d/m/Y') : null),
+                                    'jumlah_diminta'     => $cand['jumlah_diminta'],
+                                ]);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Fallback untuk baris yang tersisa (manual admin atau keterangan bertanda permintaan tanpa baris di tabel)
+        foreach ($rows as $row) {
+            if (isset($map[$row->id])) {
+                continue;
+            }
+            $rawKet = trim((string) ($row->keterangan ?? ''));
+            $actor = $row->relationLoaded('user')
+                ? $row->user
+                : ($row->user_id ? $row->user : null);
+
+            if ($rawKet !== '' && preg_match('/^(?:Disetujui otomatis dari\s+)?Permintaan Pegawai\s*[:\-]\s*(.+)$/i', $rawKet, $m)) {
+                $detail = trim($m[1]);
+                $parsedNama = $detail;
+                $parsedTujuan = '';
+                if (preg_match('/^(.+?)\s*\((.+)\)\s*$/u', $detail, $parts)) {
+                    $parsedNama = trim($parts[1]);
+                    $parsedTujuan = trim($parts[2]);
+                }
+
+                $map[$row->id] = self::assembleKeluarMeta($row, [
+                    'sumber'  => 'Permintaan Pegawai',
+                    'pemohon' => $parsedNama !== '' ? $parsedNama : 'Pegawai',
+                    'tujuan'  => $parsedTujuan,
+                ]);
+            } elseif ($actor?->role === 'pegawai') {
+                $nama = trim((string) $actor->name);
+                $map[$row->id] = self::assembleKeluarMeta($row, [
+                    'sumber'  => 'Permintaan Pegawai',
+                    'pemohon' => $nama !== '' ? $nama : 'Pegawai',
+                    'tujuan'  => $rawKet,
+                ]);
+            } else {
+                $adminName = trim((string) ($actor?->name ?? ''));
+                $map[$row->id] = self::assembleKeluarMeta($row, [
+                    'sumber'  => 'Pengeluaran Admin',
+                    'pemohon' => $adminName !== '' ? $adminName : 'Admin Persediaan',
+                    'tujuan'  => $rawKet,
+                ]);
+            }
+        }
+
+        return $map;
+    }
+
+    private static function matchDetailForKeluar(PermintaanPersediaan $perm, TransaksiKeluarPersediaan $keluar, int $qtyKeluar): ?DetailPermintaanPersediaan
+    {
+        $details = $perm->relationLoaded('items') ? $perm->items : collect();
+        if ($details->isEmpty()) {
+            return null;
+        }
+
+        $kPersId = $keluar->persediaan_id ? (int) $keluar->persediaan_id : null;
+        $kKode = strtolower(trim((string) ($keluar->kode_barang ?? '')));
+
+        $matchesItem = static function (DetailPermintaanPersediaan $d) use ($kPersId, $kKode): bool {
+            $dPersId = $d->persediaan_id ? (int) $d->persediaan_id : null;
+            if ($kPersId !== null && $dPersId !== null) {
+                return $kPersId === $dPersId;
+            }
+            $dKode = strtolower(trim((string) ($d->kode_barang ?? '')));
+            return $kKode !== '' && $dKode !== '' && $kKode === $dKode;
+        };
+
+        foreach ($details as $d) {
+            $dQty = (int) ($d->jumlah_disetujui ?? $d->jumlah_diminta ?? 0);
+            if ($matchesItem($d) && $dQty === $qtyKeluar) {
+                return $d;
+            }
+        }
+
+        foreach ($details as $d) {
+            if ($matchesItem($d)) {
+                return $d;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<string, mixed> $overrides
+     * @return array<string, mixed>
+     */
+    private static function assembleKeluarMeta(TransaksiKeluarPersediaan $row, array $overrides): array
+    {
+        $actor = $row->relationLoaded('user')
+            ? $row->user
+            : ($row->user_id ? $row->user : null);
+        $adminName = trim((string) ($actor?->name ?? ''));
+        $jumlahDisetujui = (int) ($row->jumlah_keluar ?? 0);
+        $jumlahDiminta = array_key_exists('jumlah_diminta', $overrides) && $overrides['jumlah_diminta'] !== null
+            ? (int) $overrides['jumlah_diminta']
+            : null;
+        $satuan = trim((string) ($row->satuan ?? ''))
+            ?: trim((string) ($row->persediaan?->satuan ?? ''))
+            ?: 'Unit';
+
+        return array_merge([
+            'permintaan_id'      => null,
+            'request_code'       => null,
+            'sumber'             => 'Pengeluaran Admin',
+            'pemohon'            => $adminName !== '' ? $adminName : 'Admin Persediaan',
+            'admin_input'        => $adminName !== '' ? $adminName : 'Admin Persediaan',
+            'tujuan'             => '',
+            'tanggal_permintaan' => null,
+            'tanggal_disetujui'  => $row->tanggal_input ? Carbon::parse($row->tanggal_input)->format('d/m/Y') : null,
+            'jumlah_diminta'     => $jumlahDiminta,
+            'jumlah_disetujui'   => $jumlahDisetujui,
+            'satuan'             => $satuan,
+            'is_adjusted'        => $jumlahDiminta !== null && $jumlahDiminta !== $jumlahDisetujui,
+            'keterangan'         => trim((string) ($row->keterangan ?? '')),
+        ], $overrides, [
+            'is_adjusted' => $jumlahDiminta !== null && $jumlahDiminta !== $jumlahDisetujui,
+        ]);
+    }
+
+    /**
      * Bangun data Kartu Persediaan lengkap dengan saldo berjalan untuk 1 barang persediaan.
      *
      * @return array<string, mixed>

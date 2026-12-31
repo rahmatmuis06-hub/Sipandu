@@ -528,8 +528,26 @@
                     </td>
                     <td class="font-mono">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'harga', 'mode' => 'web'])</td>
                     <td class="font-mono" style="font-weight:700; color:#D97706;">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'total', 'mode' => 'web'])</td>
-                    <td style="font-size:12px; color:var(--text-muted); max-width:200px; overflow:hidden; text-overflow:ellipsis;">
-                      {{ $item->keterangan ?? '-' }}
+                    <td style="font-size:12px; color:var(--text-muted); white-space:normal; min-width:180px; max-width:250px;">
+                      @php $meta = $keluarMetaMap[$item->id] ?? null; @endphp
+                      @if($meta && $meta['sumber'] === 'Permintaan Pegawai')
+                        <div>
+                          @if(!empty($meta['request_code']))
+                            <span style="background:#EFF6FF; color:#1D4ED8; padding:2px 6px; border-radius:5px; font-size:10.5px; font-weight:700; margin-right:4px;">{{ $meta['request_code'] }}</span>
+                          @endif
+                          <strong style="color:var(--text);">{{ $meta['pemohon'] }}</strong>
+                        </div>
+                        @if(!empty($meta['tujuan']))
+                          <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">{{ Str::limit($meta['tujuan'], 55) }}</div>
+                        @endif
+                        @if(!empty($meta['tanggal_permintaan']))
+                          <div style="font-size:10.5px; color:var(--muted); margin-top:1px;">
+                            Tgl Minta: {{ $meta['tanggal_permintaan'] }}@if(!empty($meta['is_adjusted']) && $meta['jumlah_diminta'] !== null) &bull; Diminta: {{ $meta['jumlah_diminta'] }}@endif
+                          </div>
+                        @endif
+                      @else
+                        {{ $item->keterangan ?? '-' }}
+                      @endif
                     </td>
                   </tr>
                 @endif

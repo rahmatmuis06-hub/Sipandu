@@ -292,7 +292,7 @@ tr:hover { background: #f8faff; }
               <th width="100">Jml</th>
               <th width="100">Satuan</th>
               <th width="130">Tgl Permintaan</th>
-              <th width="130">Tgl Dibutuhkan</th>
+              <th width="130">Tgl Disetujui</th>
               <th>Tujuan Penggunaan</th>
               <th width="130">Status</th>
               <th width="180">Aksi</th>
@@ -303,7 +303,12 @@ tr:hover { background: #f8faff; }
               @php
                 $detailItems = $item->items ?? collect();
                 $isMulti = $detailItems->count() > 1;
-                $totalDimintaShow = $detailItems->count() > 0 ? $detailItems->sum('jumlah_diminta') : $item->jumlah_diminta;
+                $isApproved = in_array($item->status, ['disetujui', 'disetujui_kasubag', 'disetujui_admin', 'selesai']);
+                $totalDimintaShow = $detailItems->count() > 0 ? (int) $detailItems->sum('jumlah_diminta') : (int) ($item->jumlah_diminta ?? 0);
+                $totalDisetujuiShow = $detailItems->count() > 0
+                  ? (int) $detailItems->sum(fn($d) => $d->jumlah_disetujui ?? $d->jumlah_diminta)
+                  : (int) ($item->jumlah_disetujui ?? $item->jumlah_diminta ?? 0);
+                $isAdjustedShow = $isApproved && $totalDisetujuiShow !== $totalDimintaShow;
               @endphp
               <tr>
                 <td><strong>{{ ($permintaan->currentPage() - 1) * $permintaan->perPage() + $index + 1 }}</strong></td>
@@ -320,8 +325,9 @@ tr:hover { background: #f8faff; }
                 </td>
                 <td>
                   {{-- PERBAIKAN NAMA PEMOHON & MULTI-ITEM --}}
-                  <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 4px;">
-                    {{ $item->user->name ?? $item->user->nama_lengkap ?? $item->nama_lengkap ?? 'Tanpa Nama' }}
+                  <div style="margin-bottom: 4px;">
+                    <span style="display: inline-block; background: #eef2ff; color: #2563eb; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; margin-right: 6px;">REQ-{{ str_pad($item->id, 4, '0', STR_PAD_LEFT) }}</span>
+                    <span style="font-weight: 700; color: var(--text-primary);">{{ $item->user->name ?? $item->user->nama_lengkap ?? $item->nama_lengkap ?? 'Tanpa Nama' }}</span>
                   </div>
                   @if($detailItems->count() > 1)
                     <div style="font-size: 12.5px; color: var(--text-primary); font-weight: 600;">
@@ -346,6 +352,9 @@ tr:hover { background: #f8faff; }
                 </td>
                 <td>
                   <strong style="color: var(--primary); font-size: 16px;">{{ $totalDimintaShow }}</strong>
+                  @if($isApproved)
+                    <br><small style="color: {{ $isAdjustedShow ? 'var(--warning)' : 'var(--success)' }}; font-weight: 700;">Disetujui: {{ $totalDisetujuiShow }}</small>
+                  @endif
                   @if($isMulti)
                     <br><small style="color: var(--text-secondary);">Total {{ $detailItems->count() }} barang</small>
                   @else
@@ -356,9 +365,13 @@ tr:hover { background: #f8faff; }
                   @endif
                 </td>
                 <td>{{ $isMulti ? 'Beragam' : ($detailItems->first()->satuan ?? ($item->persediaan->satuan ?? ($item->satuan ?? 'Unit'))) }}</td>
-                <td>{{ \Carbon\Carbon::parse($item->tanggal_permintaan)->format('d M Y') }}</td>
+                <td>{{ $item->tanggal_permintaan ? \Carbon\Carbon::parse($item->tanggal_permintaan)->format('d M Y') : '-' }}</td>
                 <td>
-                  <strong style="color: var(--warning);">{{ \Carbon\Carbon::parse($item->tanggal_dibutuhkan)->format('d M Y') }}</strong>
+                  @if($item->tanggal_penerimaan)
+                    <strong style="color: var(--success);">{{ \Carbon\Carbon::parse($item->tanggal_penerimaan)->format('d M Y') }}</strong>
+                  @else
+                    <span style="color: var(--text-secondary);">-</span>
+                  @endif
                 </td>
                 <td style="max-width: 200px;">
                   <span style="display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{ $item->tujuan_penggunaan }}">
@@ -466,7 +479,7 @@ tr:hover { background: #f8faff; }
               </tr>
             @empty
               <tr>
-                <td colspan="9" style="text-align: center; padding: 60px; color: var(--text-secondary);">
+                <td colspan="10" style="text-align: center; padding: 60px; color: var(--text-secondary);">
                   <i class="fas fa-inbox" style="font-size: 48px; margin-bottom: 16px; opacity: 0.3;"></i>
                   <div style="font-size: 18px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px;">Belum ada permintaan</div>
                   <div>Data pengajuan dari pegawai akan muncul di sini.</div>

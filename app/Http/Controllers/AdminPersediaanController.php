@@ -989,7 +989,13 @@ class AdminPersediaanController extends Controller
     /** INDEX - Tampilkan daftar transaksi keluar */
     public function transaksiKeluar(Request $request)
     {
-        $query = TransaksiKeluarPersediaan::with(['persediaan', 'user']);
+        $hasPermintaanIdCol = \Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'permintaan_persediaan_id');
+        $relations = ['persediaan', 'user'];
+        if ($hasPermintaanIdCol) {
+            $relations[] = 'permintaanPersediaan.user';
+            $relations[] = 'permintaanPersediaan.items';
+        }
+        $query = TransaksiKeluarPersediaan::with($relations);
 
         // Search
         if ($request->filled('search')) {
@@ -1066,7 +1072,9 @@ class AdminPersediaanController extends Controller
             ];
         });
         
-        return view('adminpersediian.transaksi_keluar', compact('transaksi', 'masterPersediaan', 'fifoEnabled'));
+        $keluarMetaMap = \App\Services\KartuPersediaanService::resolveKeluarDisplayMap($transaksi);
+
+        return view('adminpersediian.transaksi_keluar', compact('transaksi', 'masterPersediaan', 'fifoEnabled', 'keluarMetaMap'));
 
     }
 
@@ -1699,6 +1707,7 @@ class AdminPersediaanController extends Controller
                     $permintaan->update($updateData);
 
                     $hasPersediaanIdCol = \Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'persediaan_id');
+                    $hasPermintaanIdCol = \Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'permintaan_persediaan_id');
                     $hasBatchAlokasiCol = \Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'batch_alokasi');
                     $hasKeteranganCol = \Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'keterangan');
 
@@ -1729,6 +1738,9 @@ class AdminPersediaanController extends Controller
 
                             if ($hasPersediaanIdCol) {
                                 $transaksiData['persediaan_id'] = $pers->id;
+                            }
+                            if ($hasPermintaanIdCol) {
+                                $transaksiData['permintaan_persediaan_id'] = $permintaan->id;
                             }
                             if ($hasBatchAlokasiCol) {
                                 $transaksiData['batch_alokasi'] = json_encode($fifo['alokasi']);
@@ -1806,6 +1818,9 @@ class AdminPersediaanController extends Controller
 
                     if (\Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'persediaan_id')) {
                         $transaksiData['persediaan_id'] = $persediaan->id;
+                    }
+                    if (\Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'permintaan_persediaan_id')) {
+                        $transaksiData['permintaan_persediaan_id'] = $permintaan->id;
                     }
                     if (\Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'batch_alokasi')) {
                         $transaksiData['batch_alokasi'] = json_encode($fifo['alokasi']);
@@ -2002,7 +2017,12 @@ class AdminPersediaanController extends Controller
         $query = PermintaanPersediaan::with(['user', 'persediaan', 'items.persediaan']);
         $dates = $this->parseDateRangeFilter($request);
 
-        $this->applyDateRangeToQuery($query, 'tanggal_permintaan', $dates);
+        $hasTglPenerimaanCol = \Illuminate\Support\Facades\Schema::hasColumn('permintaan_persediaan', 'tanggal_penerimaan');
+        $jenisTanggal = ($request->input('jenis_tanggal') === 'tanggal_penerimaan' && $hasTglPenerimaanCol)
+            ? 'tanggal_penerimaan'
+            : 'tanggal_permintaan';
+
+        $this->applyDateRangeToQuery($query, $jenisTanggal, $dates);
 
         if ($request->filled('status') && $request->status !== 'semua') {
             $status = $request->status;
@@ -2019,17 +2039,21 @@ class AdminPersediaanController extends Controller
 
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function ($q) use ($search) {
+            $reqIdMatch = preg_match('/^REQ-?0*(\d+)$/i', trim($search), $m) ? (int) $m[1] : null;
+            $query->where(function ($q) use ($search, $reqIdMatch) {
                 $q->where('nama_barang', 'like', '%' . $search . '%')
                     ->orWhere('kode_barang', 'like', '%' . $search . '%')
                     ->orWhere('tujuan_penggunaan', 'like', '%' . $search . '%')
                     ->orWhereHas('user', fn($u) => $u->where('name', 'like', '%' . $search . '%'))
                     ->orWhereHas('persediaan', fn($p) => $p->where('nama_barang', 'like', '%' . $search . '%'))
                     ->orWhereHas('items', fn($i) => $i->where('nama_barang', 'like', '%' . $search . '%'));
+                if ($reqIdMatch !== null) {
+                    $q->orWhere('id', $reqIdMatch);
+                }
             });
         }
 
-        return array_merge(['query' => $query], $dates);
+        return array_merge(['query' => $query, 'jenisTanggal' => $jenisTanggal], $dates);
     }
 
     public function laporanPermintaanPersediaan(Request $request)
@@ -2039,9 +2063,10 @@ class AdminPersediaanController extends Controller
         $tanggalMulai = $filtered['tanggalMulai'];
         $tanggalSelesai = $filtered['tanggalSelesai'];
         $tanggalInput = $filtered['tanggalInput'];
+        $jenisTanggal = $filtered['jenisTanggal'];
 
         // 1. Ambil SEMUA data permintaan sesuai filter beserta rincian items
-        $permintaan = $query->orderBy('tanggal_permintaan', 'desc')->orderBy('id', 'desc')->get();
+        $permintaan = $query->orderBy($jenisTanggal, 'desc')->orderBy('id', 'desc')->get();
 
         // 2. Statistik Keseluruhan (sesuai filter)
         $stats = [
@@ -2104,7 +2129,8 @@ class AdminPersediaanController extends Controller
             'tanggalMulai',
             'tanggalSelesai',
             'tanggalInput',
-            'hasDateFilter'
+            'hasDateFilter',
+            'jenisTanggal'
         ));
     }
 
@@ -2819,16 +2845,42 @@ class AdminPersediaanController extends Controller
      */
     private function buildLaporanTransaksiKeluarQuery(Request $request): array
     {
-        $query = TransaksiKeluarPersediaan::with('persediaan');
+        $hasPermintaanIdCol = \Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'permintaan_persediaan_id');
+        $hasNomorTransaksiCol = \Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'nomor_transaksi');
+        $hasKeteranganCol = \Illuminate\Support\Facades\Schema::hasColumn('transaksi_keluar_persediaan', 'keterangan');
+
+        $relations = ['persediaan', 'user'];
+        if ($hasPermintaanIdCol) {
+            $relations[] = 'permintaanPersediaan.user';
+            $relations[] = 'permintaanPersediaan.items';
+        }
+
+        $query = TransaksiKeluarPersediaan::with($relations);
 
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function ($q) use ($search) {
+            $reqIdMatch = preg_match('/^REQ-?0*(\d+)$/i', trim($search), $m) ? (int) $m[1] : null;
+            $query->where(function ($q) use ($search, $hasNomorTransaksiCol, $hasKeteranganCol, $hasPermintaanIdCol, $reqIdMatch) {
                 $q->where('kode_barang', 'like', '%' . $search . '%')
                     ->orWhere('nama_barang', 'like', '%' . $search . '%')
-                    ->orWhere('nomor_transaksi', 'like', '%' . $search . '%')
                     ->orWhere('kode_kategori', 'like', '%' . $search . '%')
-                    ->orWhere('kategori', 'like', '%' . $search . '%');
+                    ->orWhere('kategori', 'like', '%' . $search . '%')
+                    ->orWhereHas('user', fn($u) => $u->where('name', 'like', '%' . $search . '%'));
+                if ($hasNomorTransaksiCol) {
+                    $q->orWhere('nomor_transaksi', 'like', '%' . $search . '%');
+                }
+                if ($hasKeteranganCol) {
+                    $q->orWhere('keterangan', 'like', '%' . $search . '%');
+                }
+                if ($hasPermintaanIdCol) {
+                    $q->orWhereHas('permintaanPersediaan', function ($p) use ($search) {
+                        $p->where('tujuan_penggunaan', 'like', '%' . $search . '%')
+                            ->orWhereHas('user', fn($u) => $u->where('name', 'like', '%' . $search . '%'));
+                    });
+                    if ($reqIdMatch !== null) {
+                        $q->orWhere('permintaan_persediaan_id', $reqIdMatch);
+                    }
+                }
             });
         }
 
@@ -2919,6 +2971,7 @@ class AdminPersediaanController extends Controller
         ];
 
         $fifoEnabled = PersediaanBatchService::isFifoEnabled();
+        $keluarMetaMap = \App\Services\KartuPersediaanService::resolveKeluarDisplayMap($transaksi);
 
         // Pastikan variabel total & rentang tanggal juga di-passing sebagai variabel terpisah
         return view('adminpersediian.laporan_transaksikeluar', compact(
@@ -2930,7 +2983,8 @@ class AdminPersediaanController extends Controller
             'tanggalMulai',
             'tanggalSelesai',
             'tanggalInput',
-            'fifoEnabled'
+            'fifoEnabled',
+            'keluarMetaMap'
         ));
     }
 
@@ -2948,6 +3002,7 @@ class AdminPersediaanController extends Controller
         // Ambil semua data tanpa pagination
         $transaksi = $query->orderBy('tanggal_input', 'desc')->orderBy('id', 'desc')->get();
         $fifoEnabled = PersediaanBatchService::isFifoEnabled();
+        $keluarMetaMap = \App\Services\KartuPersediaanService::resolveKeluarDisplayMap($transaksi);
 
         // Generate PDF
         $pdf = Pdf::loadView('adminpersediian.pdf_laporan_transaksi_keluar', compact(
@@ -2955,7 +3010,8 @@ class AdminPersediaanController extends Controller
             'tanggalMulai',
             'tanggalSelesai',
             'tanggalInput',
-            'fifoEnabled'
+            'fifoEnabled',
+            'keluarMetaMap'
         ))->setPaper('A4', 'landscape');
 
         $periodeSuffix = $this->buildDateRangeFilenameSuffix($filtered);
@@ -2973,9 +3029,10 @@ class AdminPersediaanController extends Controller
         $tanggalMulai = $filtered['tanggalMulai'];
         $tanggalSelesai = $filtered['tanggalSelesai'];
         $tanggalInput = $filtered['tanggalInput'];
+        $jenisTanggal = $filtered['jenisTanggal'];
 
         // Ambil semua data sesuai filter tanpa pagination
-        $permintaan = $query->orderBy('tanggal_permintaan', 'desc')->orderBy('id', 'desc')->get();
+        $permintaan = $query->orderBy($jenisTanggal, 'desc')->orderBy('id', 'desc')->get();
 
         // Hitung total item yang disetujui untuk laporan
         $totalItemDisetujui = $permintaan->whereIn('status', ['disetujui', 'disetujui_kasubag'])->sum(function ($item) {
@@ -2993,7 +3050,8 @@ class AdminPersediaanController extends Controller
             'totalTransaksiDisetujui',
             'tanggalMulai',
             'tanggalSelesai',
-            'tanggalInput'
+            'tanggalInput',
+            'jenisTanggal'
         ))->setPaper('A4', 'landscape');
 
         $periodeSuffix = $this->buildDateRangeFilenameSuffix($filtered);

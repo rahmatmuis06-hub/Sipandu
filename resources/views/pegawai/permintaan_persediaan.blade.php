@@ -397,6 +397,12 @@
                   <div class="meta-label">Tanggal Permintaan</div>
                   <div class="meta-value">{{ \Carbon\Carbon::parse($item->tanggal_permintaan)->format('d M Y') }}</div>
                 </div>
+                @if($item->tanggal_penerimaan)
+                <div class="meta-item">
+                  <div class="meta-label" style="color: var(--success);">Tanggal Disetujui</div>
+                  <div class="meta-value" style="color: var(--success); font-weight: 700;">{{ \Carbon\Carbon::parse($item->tanggal_penerimaan)->format('d M Y') }}</div>
+                </div>
+                @endif
                 <div class="meta-item">
                   <div class="meta-label">Tujuan</div>
                   <div class="meta-value">{{ Str::limit($item->tujuan_penggunaan, 40) }}</div>
@@ -543,10 +549,14 @@
               <i class="fas fa-calendar" style="color: var(--primary); font-size: 11px;"></i> Jadwal Permintaan
             </div>
             <div style="background: #f8faff; padding: 20px; border-radius: 12px; border: 1px solid #eef1ff;">
-              <div style="display: flex; gap: 20px;">
-                <div style="flex: 1;">
+              <div style="display: flex; gap: 20px; flex-wrap: wrap;">
+                <div style="flex: 1; min-width: 120px;">
                   <div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Tanggal Permintaan</div>
                   <div id="detailTglPermintaan" style="font-weight: 600; color: var(--text-primary);">-</div>
+                </div>
+                <div style="flex: 1; min-width: 120px;">
+                  <div style="font-size: 11px; color: #10b981; margin-bottom: 4px;">Tanggal Disetujui</div>
+                  <div id="detailTglDisetujui" style="font-weight: 700; color: #059669;">-</div>
                 </div>
               </div>
             </div>
@@ -1159,6 +1169,16 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('detailTglPermintaan').textContent = isNaN(dt.getTime()) ? data.tanggal_permintaan : dt.toLocaleDateString('id-ID');
     } else {
       document.getElementById('detailTglPermintaan').textContent = '-';
+    }
+
+    const tglDisetujuiEl = document.getElementById('detailTglDisetujui');
+    if (tglDisetujuiEl) {
+      if (data.tanggal_penerimaan) {
+        const dp = new Date(data.tanggal_penerimaan);
+        tglDisetujuiEl.textContent = isNaN(dp.getTime()) ? data.tanggal_penerimaan : dp.toLocaleDateString('id-ID');
+      } else {
+        tglDisetujuiEl.textContent = '-';
+      }
     }
     
     document.getElementById('detailTujuan').textContent = data.tujuan_penggunaan || '-';

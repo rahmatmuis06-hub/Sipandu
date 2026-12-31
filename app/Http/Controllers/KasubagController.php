@@ -519,8 +519,9 @@ class KasubagController extends Controller
                         $fifo = \App\Services\PersediaanBatchService::deductFifo($pers, $qtyApprove);
 
                         $trxKeluar = new TransaksiKeluarPersediaan([
-                            'persediaan_id' => $pers->id,
-                            'tanggal_input' => $request->tanggal_penerimaan,
+                            'persediaan_id'            => $pers->id,
+                            'permintaan_persediaan_id' => $locked->id,
+                            'tanggal_input'            => $request->tanggal_penerimaan,
                             'kode_kategori' => $pers->kode_kategori,
                             'kategori'      => $pers->kategori,
                             'kode_barang'   => $pers->kode_barang,
@@ -558,8 +559,9 @@ class KasubagController extends Controller
                     $fifo = \App\Services\PersediaanBatchService::deductFifo($persediaan, $qtyApprove);
 
                     $trxKeluar = new TransaksiKeluarPersediaan([
-                        'persediaan_id' => $persediaan->id,
-                        'tanggal_input' => $request->tanggal_penerimaan,
+                        'persediaan_id'            => $persediaan->id,
+                        'permintaan_persediaan_id' => $locked->id,
+                        'tanggal_input'            => $request->tanggal_penerimaan,
                         'kode_kategori' => $persediaan->kode_kategori,
                         'kategori'      => $persediaan->kategori,
                         'kode_barang'   => $persediaan->kode_barang,
@@ -963,14 +965,33 @@ class KasubagController extends Controller
 
         } else {
             // Persediaan
-            $query = TransaksiKeluarPersediaan::query();
+            $keluarRelations = ['persediaan', 'user'];
+            if (Schema::hasColumn('transaksi_keluar_persediaan', 'permintaan_persediaan_id')) {
+                $keluarRelations[] = 'permintaanPersediaan.user';
+                $keluarRelations[] = 'permintaanPersediaan.items';
+            }
+            $query = TransaksiKeluarPersediaan::with($keluarRelations);
+            $hasKeteranganCol = Schema::hasColumn('transaksi_keluar_persediaan', 'keterangan');
 
             if ($search) {
-                $query->where(function ($q) use ($search) {
+                $query->where(function ($q) use ($search, $hasKeteranganCol) {
                     $q->where('kode_barang', 'like', "%{$search}%")
                         ->orWhere('nama_barang', 'like', "%{$search}%")
                         ->orWhere('kategori', 'like', "%{$search}%")
                         ->orWhere('kode_kategori', 'like', "%{$search}%");
+                    if ($hasKeteranganCol) {
+                        $q->orWhere('keterangan', 'like', "%{$search}%");
+                    }
+                    $q->orWhereHas('user', fn($u) => $u->where('name', 'like', "%{$search}%"));
+                    if (Schema::hasColumn('transaksi_keluar_persediaan', 'permintaan_persediaan_id')) {
+                        $q->orWhereHas('permintaanPersediaan', function ($p) use ($search) {
+                            $p->where('tujuan_penggunaan', 'like', "%{$search}%")
+                                ->orWhereHas('user', fn($u) => $u->where('name', 'like', "%{$search}%"));
+                        });
+                        if (preg_match('/^REQ-?0*(\d+)$/i', trim($search), $m)) {
+                            $q->orWhere('permintaan_persediaan_id', (int) $m[1]);
+                        }
+                    }
                 });
             }
 
@@ -1034,6 +1055,9 @@ class KasubagController extends Controller
         }
 
         $fifoEnabled = PersediaanBatchService::isFifoEnabled();
+        $keluarMetaMap = $sumber === 'aset_tetap'
+            ? []
+            : \App\Services\KartuPersediaanService::resolveKeluarDisplayMap($detailTransaksi);
 
         return view('kasubag.laporan_transaksi_keluar', compact(
             'mode',
@@ -1049,7 +1073,8 @@ class KasubagController extends Controller
             'rekapKategori',
             'detailTransaksi',
             'chartTrend',
-            'fifoEnabled'
+            'fifoEnabled',
+            'keluarMetaMap'
         ));
     }
 
@@ -1101,14 +1126,33 @@ class KasubagController extends Controller
 
             $detailTransaksi = $query->orderBy('tanggal_input', 'desc')->get();
         } else {
-            $query = TransaksiKeluarPersediaan::query();
+            $keluarRelations = ['persediaan', 'user'];
+            if (Schema::hasColumn('transaksi_keluar_persediaan', 'permintaan_persediaan_id')) {
+                $keluarRelations[] = 'permintaanPersediaan.user';
+                $keluarRelations[] = 'permintaanPersediaan.items';
+            }
+            $query = TransaksiKeluarPersediaan::with($keluarRelations);
+            $hasKeteranganCol = Schema::hasColumn('transaksi_keluar_persediaan', 'keterangan');
 
             if ($search) {
-                $query->where(function ($q) use ($search) {
+                $query->where(function ($q) use ($search, $hasKeteranganCol) {
                     $q->where('kode_barang', 'like', "%{$search}%")
                         ->orWhere('nama_barang', 'like', "%{$search}%")
                         ->orWhere('kategori', 'like', "%{$search}%")
                         ->orWhere('kode_kategori', 'like', "%{$search}%");
+                    if ($hasKeteranganCol) {
+                        $q->orWhere('keterangan', 'like', "%{$search}%");
+                    }
+                    $q->orWhereHas('user', fn($u) => $u->where('name', 'like', "%{$search}%"));
+                    if (Schema::hasColumn('transaksi_keluar_persediaan', 'permintaan_persediaan_id')) {
+                        $q->orWhereHas('permintaanPersediaan', function ($p) use ($search) {
+                            $p->where('tujuan_penggunaan', 'like', "%{$search}%")
+                                ->orWhereHas('user', fn($u) => $u->where('name', 'like', "%{$search}%"));
+                        });
+                        if (preg_match('/^REQ-?0*(\d+)$/i', trim($search), $m)) {
+                            $q->orWhere('permintaan_persediaan_id', (int) $m[1]);
+                        }
+                    }
                 });
             }
 
@@ -1137,6 +1181,9 @@ class KasubagController extends Controller
 
         $kasubagUser = Auth::user();
         $fifoEnabled = PersediaanBatchService::isFifoEnabled();
+        $keluarMetaMap = $sumber === 'aset_tetap'
+            ? []
+            : \App\Services\KartuPersediaanService::resolveKeluarDisplayMap($detailTransaksi);
 
         $pdf = Pdf::loadView('kasubag.pdf_laporan_transaksi_keluar', compact(
             'mode',
@@ -1151,7 +1198,8 @@ class KasubagController extends Controller
             'rekapKategori',
             'detailTransaksi',
             'kasubagUser',
-            'fifoEnabled'
+            'fifoEnabled',
+            'keluarMetaMap'
         ))->setPaper('a4', 'landscape');
 
         $fileName = 'Laporan_Transaksi_Keluar_' . ucfirst($sumber) . '_' . ucfirst($mode) . '_' . date('Ymd_His') . '.pdf';

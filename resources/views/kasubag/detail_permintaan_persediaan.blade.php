@@ -136,7 +136,7 @@
       </div>
       <div class="detail-item">
         <div class="detail-label">Tanggal Dibutuhkan</div>
-        <div class="detail-value">{{ \Carbon\Carbon::parse($permintaan->tanggal_dibutuhkan)->format('d M Y') }}</div>
+        <div class="detail-value">{{ $permintaan->tanggal_dibutuhkan ? \Carbon\Carbon::parse($permintaan->tanggal_dibutuhkan)->format('d M Y') : '-' }}</div>
       </div>
       @if($permintaan->items && $permintaan->items->count() > 0)
       <div class="detail-item full" style="background: #fff; padding: 15px; border-radius: 8px; border: 1px solid #e2e8f0;">

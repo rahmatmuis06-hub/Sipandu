@@ -277,4 +277,331 @@ class LaporanPersediaanDateRangeTest extends TestCase
             (string) $pdf->headers->get('content-disposition')
         );
     }
+
+    public function test_laporan_permintaan_supports_tanggal_penerimaan_filter_and_displays_diminta_disetujui_comparison(): void
+    {
+        $admin = User::factory()->create(['role' => 'adminpersediaan', 'is_active' => true]);
+        $defli = User::factory()->create(['role' => 'pegawai', 'name' => 'Defliani Adam', 'is_active' => true]);
+        $agus = User::factory()->create(['role' => 'pegawai', 'name' => 'Agusmaniz', 'is_active' => true]);
+
+        $pers = Persediaan::create([
+            'kode_barang'   => 'ATK-010',
+            'nama_barang'   => 'Pulpen Biasa',
+            'kode_kategori' => 'ATK',
+            'kategori'      => 'Alat Tulis Kantor',
+            'satuan'        => 'Buah',
+            'jumlah'        => 100,
+            'harga_satuan'  => 5000,
+            'harga_total'   => 500000,
+            'tanggal_masuk' => '2026-10-01',
+        ]);
+
+        // Diajukan akhir November (30/11), disetujui awal Desember (03/12) dengan jumlah disesuaikan 5 -> 3
+        $reqCross = PermintaanPersediaan::create([
+            'kode_barang'        => $pers->kode_barang,
+            'nama_barang'        => $pers->nama_barang,
+            'persediaan_id'      => $pers->id,
+            'user_id'            => $defli->id,
+            'jumlah_diminta'     => 5,
+            'jumlah_disetujui'   => 3,
+            'satuan'             => 'Buah',
+            'tanggal_permintaan' => '2026-11-30',
+            'tanggal_penerimaan' => '2026-12-03',
+            'tujuan_penggunaan'  => 'Tim Kerja PAUD',
+            'status'             => 'disetujui',
+        ]);
+        DetailPermintaanPersediaan::create([
+            'permintaan_persediaan_id' => $reqCross->id,
+            'persediaan_id'            => $pers->id,
+            'kode_barang'              => $pers->kode_barang,
+            'nama_barang'              => $pers->nama_barang,
+            'satuan'                   => 'Buah',
+            'jumlah_diminta'           => 5,
+            'jumlah_disetujui'         => 3,
+        ]);
+
+        // Diajukan 04/12, disetujui 07/12 dengan penyesuaian naik 1 -> 6
+        $reqDec = PermintaanPersediaan::create([
+            'kode_barang'        => $pers->kode_barang,
+            'nama_barang'        => $pers->nama_barang,
+            'persediaan_id'      => $pers->id,
+            'user_id'            => $agus->id,
+            'jumlah_diminta'     => 1,
+            'jumlah_disetujui'   => 6,
+            'satuan'             => 'Buah',
+            'tanggal_permintaan' => '2026-12-04',
+            'tanggal_penerimaan' => '2026-12-07',
+            'tujuan_penggunaan'  => 'Wawancara Magang',
+            'status'             => 'disetujui',
+        ]);
+        DetailPermintaanPersediaan::create([
+            'permintaan_persediaan_id' => $reqDec->id,
+            'persediaan_id'            => $pers->id,
+            'kode_barang'              => $pers->kode_barang,
+            'nama_barang'              => $pers->nama_barang,
+            'satuan'                   => 'Buah',
+            'jumlah_diminta'           => 1,
+            'jumlah_disetujui'         => 6,
+        ]);
+
+        // Default (berdasarkan tanggal_permintaan): hanya Agusmaniz yang tampil pada 01-31 Des
+        $defaultRes = $this->actingAs($admin)->get(route('adminpersediaan.laporan-permintaan-persediaan', [
+            'tanggal_mulai'   => '2026-12-01',
+            'tanggal_selesai' => '2026-12-31',
+        ]));
+        $defaultRes->assertOk();
+        $defaultRes->assertSee('Agusmaniz');
+        $defaultRes->assertDontSee('Defliani Adam');
+
+        // Filter tanggal_penerimaan: REQ akhir Nov yang disetujui 03 Des ikut tampil
+        $approvedRes = $this->actingAs($admin)->get(route('adminpersediaan.laporan-permintaan-persediaan', [
+            'tanggal_mulai'   => '2026-12-01',
+            'tanggal_selesai' => '2026-12-31',
+            'jenis_tanggal'   => 'tanggal_penerimaan',
+        ]));
+        $approvedRes->assertOk();
+        $approvedRes->assertSee('Defliani Adam');
+        $approvedRes->assertSee('30 Nov 2026');
+        $approvedRes->assertSee('03 Dec 2026');
+        $approvedRes->assertSee('Diminta: 5 Buah');
+        $approvedRes->assertSee('Disetujui: 3 Buah');
+        $approvedRes->assertSee('Agusmaniz');
+        $approvedRes->assertSee('Diminta: 1 Buah');
+        $approvedRes->assertSee('Disetujui: 6 Buah');
+
+        // Verifikasi render template PDF memuat kolom Tgl Disetujui & Diminta/Disetujui
+        $pdfHtml = view('adminpersediian.pdf_laporan_permintaan', [
+            'permintaan'              => collect([$reqDec->load(['user', 'items']), $reqCross->load(['user', 'items'])]),
+            'totalItemDisetujui'      => 9,
+            'totalTransaksiDisetujui' => 2,
+            'tanggalMulai'            => '2026-12-01',
+            'tanggalSelesai'          => '2026-12-31',
+            'tanggalInput'            => null,
+            'jenisTanggal'            => 'tanggal_penerimaan',
+        ])->render();
+        $this->assertStringContainsString('30/11/2026', $pdfHtml);
+        $this->assertStringContainsString('03/12/2026', $pdfHtml);
+        $this->assertStringContainsString('Diminta:', $pdfHtml);
+        $this->assertStringContainsString('Disetujui:', $pdfHtml);
+
+        $pdfDownload = $this->actingAs($admin)->get(route('adminpersediaan.laporan.download', [
+            'tanggal_mulai'   => '2026-12-01',
+            'tanggal_selesai' => '2026-12-31',
+            'jenis_tanggal'   => 'tanggal_penerimaan',
+        ]));
+        $pdfDownload->assertOk();
+        $pdfDownload->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_review_permintaan_persists_relation_and_keluar_reports_display_pemohon_detail_and_legacy_match(): void
+    {
+        $admin = User::factory()->create(['role' => 'adminpersediaan', 'name' => 'Admin Imelda', 'is_active' => true]);
+        $kasubag = User::factory()->create(['role' => 'kasubag', 'name' => 'Kasubag Ardin', 'is_active' => true]);
+        $defli = User::factory()->create(['role' => 'pegawai', 'name' => 'Defliani Adam', 'is_active' => true]);
+        $budi = User::factory()->create(['role' => 'pegawai', 'name' => 'Budi Santoso', 'is_active' => true]);
+
+        $pers = Persediaan::create([
+            'kode_barang'   => '1010301001-000010',
+            'nama_barang'   => 'Ballpoint Balliner Biru',
+            'kode_kategori' => '1010301',
+            'kategori'      => 'Alat Tulis Kantor',
+            'satuan'        => 'Buah',
+            'jumlah'        => 50,
+            'harga_satuan'  => 10000,
+            'harga_total'   => 500000,
+            'tanggal_masuk' => '2026-10-01',
+        ]);
+
+        // 1. Skenario historis/legacy tanpa permintaan_persediaan_id dan keterangan null
+        $reqLegacy = PermintaanPersediaan::create([
+            'kode_barang'        => $pers->kode_barang,
+            'nama_barang'        => $pers->nama_barang,
+            'persediaan_id'      => $pers->id,
+            'user_id'            => $defli->id,
+            'jumlah_diminta'     => 9,
+            'jumlah_disetujui'   => 7,
+            'satuan'             => 'Buah',
+            'tanggal_permintaan' => '2026-11-30',
+            'tanggal_penerimaan' => '2026-12-03',
+            'tujuan_penggunaan'  => 'Kebutuhan PAUD',
+            'status'             => 'disetujui',
+        ]);
+        DetailPermintaanPersediaan::create([
+            'permintaan_persediaan_id' => $reqLegacy->id,
+            'persediaan_id'            => $pers->id,
+            'kode_barang'              => $pers->kode_barang,
+            'nama_barang'              => $pers->nama_barang,
+            'satuan'                   => 'Buah',
+            'jumlah_diminta'           => 9,
+            'jumlah_disetujui'         => 7,
+        ]);
+        TransaksiKeluarPersediaan::create([
+            'persediaan_id' => $pers->id,
+            'tanggal_input' => '2026-12-03',
+            'kode_kategori' => $pers->kode_kategori,
+            'kategori'      => $pers->kategori,
+            'kode_barang'   => $pers->kode_barang,
+            'nama_barang'   => $pers->nama_barang,
+            'jumlah_keluar' => 7,
+            'harga'         => 10000,
+            'total'         => 70000,
+            'satuan'        => 'Buah',
+            'user_id'       => $admin->id,
+            'keterangan'    => null,
+        ]);
+
+        // 2. Skenario baru via AdminPersediaanController::reviewPermintaan (harus simpan permintaan_persediaan_id)
+        $reqNew = PermintaanPersediaan::create([
+            'kode_barang'        => $pers->kode_barang,
+            'nama_barang'        => $pers->nama_barang,
+            'persediaan_id'      => $pers->id,
+            'user_id'            => $budi->id,
+            'jumlah_diminta'     => 4,
+            'satuan'             => 'Buah',
+            'tanggal_permintaan' => '2026-12-05',
+            'tujuan_penggunaan'  => 'Rapat Koordinasi',
+            'status'             => 'pending',
+        ]);
+        $detailNew = DetailPermintaanPersediaan::create([
+            'permintaan_persediaan_id' => $reqNew->id,
+            'persediaan_id'            => $pers->id,
+            'kode_barang'              => $pers->kode_barang,
+            'nama_barang'              => $pers->nama_barang,
+            'satuan'                   => 'Buah',
+            'jumlah_diminta'           => 4,
+        ]);
+
+        try {
+            \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 12, 8, 10, 0, 0));
+            $this->actingAs($admin)->post(route('adminpersediaan.review-permintaan', $reqNew->id), [
+                'action'          => 'setuju',
+                'items_disetujui' => [$detailNew->id => 2],
+            ])->assertRedirect();
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
+
+        $trxNew = TransaksiKeluarPersediaan::where('permintaan_persediaan_id', $reqNew->id)->first();
+        $this->assertNotNull($trxNew);
+        $this->assertSame(2, (int) $trxNew->jumlah_keluar);
+
+        $legacyReqCode = 'REQ-' . str_pad((string) $reqLegacy->id, 4, '0', STR_PAD_LEFT);
+        $newReqCode = 'REQ-' . str_pad((string) $reqNew->id, 4, '0', STR_PAD_LEFT);
+
+        // Laporan Transaksi Keluar Admin Web
+        $laporanWeb = $this->actingAs($admin)->get(route('adminpersediaan.laporan-transaksi-keluar', [
+            'tanggal_mulai'   => '2026-12-01',
+            'tanggal_selesai' => '2026-12-31',
+        ]));
+        $laporanWeb->assertOk();
+        $laporanWeb->assertSee($legacyReqCode);
+        $laporanWeb->assertSee($newReqCode);
+        $laporanWeb->assertSee('Defliani Adam');
+        $laporanWeb->assertSee('Budi Santoso');
+        $laporanWeb->assertSee('Kebutuhan PAUD');
+        $laporanWeb->assertSee('Rapat Koordinasi');
+        $laporanWeb->assertSee('Minta: 30/11/2026');
+        $laporanWeb->assertSee('Diminta: 9 Buah');
+        $laporanWeb->assertSee('openDetailKeluar(this)', false);
+
+        // Pencarian berdasarkan nama pemohon dan ID REQ-xxxx tidak boleh error SQL (bug kolom nomor_transaksi)
+        $searchByName = $this->actingAs($admin)->get(route('adminpersediaan.laporan-transaksi-keluar', [
+            'search' => 'Budi Santoso',
+        ]));
+        $searchByName->assertOk();
+        $searchByName->assertSee('Rapat Koordinasi');
+        $searchByName->assertDontSee('Kebutuhan PAUD');
+
+        $searchByReq = $this->actingAs($admin)->get(route('adminpersediaan.laporan-transaksi-keluar', [
+            'search' => $newReqCode,
+        ]));
+        $searchByReq->assertOk();
+        $searchByReq->assertSee('Budi Santoso');
+
+        // PDF Admin Laporan Transaksi Keluar
+        $laporanPdf = $this->actingAs($admin)->get(route('adminpersediaan.laporan-transaksi-keluar.pdf', [
+            'tanggal_mulai'   => '2026-12-01',
+            'tanggal_selesai' => '2026-12-31',
+        ]));
+        $laporanPdf->assertOk();
+        $laporanPdf->assertHeader('content-type', 'application/pdf');
+
+        // Halaman Transaksi Keluar tetap tidak memiliki <th>Keterangan</th> namun membawa data detail pemohon
+        $trxPage = $this->actingAs($admin)->get(route('adminpersediaan.transaksi-keluar'));
+        $trxPage->assertOk();
+        $trxPage->assertDontSee('<th>Keterangan</th>', false);
+        $trxPage->assertSee('08/12/2026');
+        $trxPage->assertDontSee('00:00:00');
+        $trxPage->assertSee($newReqCode);
+        $trxPage->assertSee('Budi Santoso');
+
+        // Kasubag Laporan Transaksi Keluar mode=detail & PDF
+        $kasubagWeb = $this->actingAs($kasubag)->get(route('kasubag.laporan-transaksi-keluar', [
+            'mode'   => 'detail',
+            'sumber' => 'persediaan',
+        ]));
+        $kasubagWeb->assertOk();
+        $kasubagWeb->assertSee($newReqCode);
+        $kasubagWeb->assertSee('Defliani Adam');
+
+        $kasubagPdf = $this->actingAs($kasubag)->get(route('kasubag.laporan-transaksi-keluar.pdf', [
+            'mode'   => 'detail',
+            'sumber' => 'persediaan',
+        ]));
+        $kasubagPdf->assertOk();
+        $kasubagPdf->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_permintaan_management_and_detail_do_not_parse_null_tanggal_dibutuhkan_as_today(): void
+    {
+        $admin = User::factory()->create(['role' => 'adminpersediaan', 'is_active' => true]);
+        $pegawai = User::factory()->create(['role' => 'pegawai', 'name' => 'Agusmaniz', 'is_active' => true]);
+
+        $pers = Persediaan::create([
+            'kode_barang'   => '000003',
+            'nama_barang'   => 'Pulpen Biasa',
+            'kode_kategori' => 'ATK',
+            'kategori'      => 'Alat Tulis Kantor',
+            'satuan'        => 'Buah',
+            'jumlah'        => 30,
+            'harga_satuan'  => 3500,
+            'harga_total'   => 105000,
+            'tanggal_masuk' => '2026-10-01',
+        ]);
+
+        try {
+            \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 12, 4, 9, 0, 0));
+
+            $req = PermintaanPersediaan::create([
+                'kode_barang'        => $pers->kode_barang,
+                'nama_barang'        => $pers->nama_barang,
+                'persediaan_id'      => $pers->id,
+                'user_id'            => $pegawai->id,
+                'jumlah_diminta'     => 1,
+                'jumlah_disetujui'   => 6,
+                'satuan'             => 'Buah',
+                'tanggal_permintaan' => '2026-12-04',
+                'tanggal_penerimaan' => '2026-12-07',
+                'tujuan_penggunaan'  => 'Wawancara Magang',
+                'status'             => 'disetujui',
+            ]);
+
+            \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 12, 31, 14, 0, 0));
+
+            $listRes = $this->actingAs($admin)->get(route('adminpersediaan.permintaan-persediaan'));
+            $listRes->assertOk();
+            $listRes->assertSee('Tgl Disetujui');
+            $listRes->assertSee('07 Dec 2026');
+            $listRes->assertSee('Disetujui: 6');
+            $listRes->assertDontSee('31 Dec 2026');
+
+            $detailRes = $this->actingAs($admin)->get(route('adminpersediaan.permintaan.show', $req->id));
+            $detailRes->assertOk();
+            $detailRes->assertSee('Jumlah Disetujui: 6 Buah');
+            $detailRes->assertSee('Disetujui: 07 Desember 2026');
+            $detailRes->assertDontSee('31 December 2026');
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
+    }
 }

@@ -110,44 +110,75 @@
         <thead>
             <tr>
                 <th style="width: 3%;">No</th>
-                <th style="width: 10%;">No. Transaksi</th>
-                <th style="width: 8%;">Tanggal</th>
-                <th style="width: 17%;">Kode Unik Barang</th>
-                <th style="width: 12%;">Kategori</th>
-                <th style="width: 18%;">Nama Barang</th>
-                <th style="width: 8%;">Jml Keluar</th>
-                <th style="width: 10%;">Harga</th>
-                <th style="width: 12%;">Total</th>
+                <th style="width: 8%;">ID Request</th>
+                <th style="width: 8%;">Tgl Keluar</th>
+                <th style="width: 16%;">Pemohon / Keterangan</th>
+                <th style="width: 13%;">Kode Unik Barang</th>
+                <th style="width: 11%;">Kategori</th>
+                <th style="width: 15%;">Nama Barang</th>
+                <th style="width: 7%;">Jml Keluar</th>
+                <th style="width: 9%;">Harga</th>
+                <th style="width: 10%;">Total</th>
             </tr>
         </thead>
         @php $fifoEnabled = $fifoEnabled ?? \App\Services\PersediaanBatchService::isFifoEnabled(); @endphp
         <tbody>
             @forelse($transaksi as $item)
+            @php
+                $tglKeluarFmt = $item->tanggal_input ? \Carbon\Carbon::parse($item->tanggal_input)->format('d/m/Y') : '-';
+                $meta = ($keluarMetaMap[$item->id] ?? null) ?: [
+                    'request_code'       => null,
+                    'sumber'             => 'Pengeluaran Admin',
+                    'pemohon'            => $item->user->name ?? 'Admin Persediaan',
+                    'tujuan'             => trim((string) ($item->keterangan ?? '')),
+                    'tanggal_permintaan' => null,
+                    'jumlah_diminta'     => null,
+                    'is_adjusted'        => false,
+                    'satuan'             => $item->satuan ?? ($item->persediaan->satuan ?? 'Unit'),
+                ];
+                $satuanRow = $meta['satuan'] ?? ($item->satuan ?? ($item->persediaan->satuan ?? 'Unit'));
+            @endphp
             <tr>
                 <td class="text-center">{{ $loop->iteration }}</td>
-                <td class="text-center">{{ $item->nomor_transaksi ?? '-' }}</td>
-                <td class="text-center">{{ $item->tanggal_input ? \Carbon\Carbon::parse($item->tanggal_input)->format('d/m/Y') : '-' }}</td>
+                <td class="text-center"><b>{{ $meta['request_code'] ?? 'Manual' }}</b></td>
+                <td class="text-center">
+                    {{ $tglKeluarFmt }}
+                    @if(!empty($meta['tanggal_permintaan']) && $meta['tanggal_permintaan'] !== $tglKeluarFmt)
+                        <br><span style="font-size: 8px; color: #555;">Minta: {{ $meta['tanggal_permintaan'] }}</span>
+                    @endif
+                </td>
+                <td class="text-left">
+                    <b>{{ $meta['sumber'] === 'Permintaan Pegawai' ? $meta['pemohon'] : 'Admin: ' . $meta['pemohon'] }}</b>
+                    @if(!empty($meta['tujuan']))
+                        <br><span style="font-size: 8.5px; color: #444;">{{ \Illuminate\Support\Str::limit($meta['tujuan'], 75) }}</span>
+                    @endif
+                </td>
                 <td class="text-center">{{ $item->kode_unik_barang }}</td>
                 <td class="text-left">{{ $item->kategori ?? '-' }}</td>
                 <td class="text-left">{{ $item->nama_barang ?? '-' }}</td>
-                <td class="text-center"><b>{{ number_format($item->jumlah_keluar ?? 0, 0, ',', '.') }}</b> {{ $item->satuan ?? ($item->persediaan->satuan ?? 'Unit') }}</td>
-                <td class="text-right">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'harga', 'mode' => 'pdf', 'satuan' => $item->satuan ?? ($item->persediaan->satuan ?? 'Unit')])</td>
+                <td class="text-center">
+                    <b>{{ number_format($item->jumlah_keluar ?? 0, 0, ',', '.') }}</b> {{ $satuanRow }}
+                    @if(!empty($meta['is_adjusted']) && $meta['jumlah_diminta'] !== null)
+                        <br><span style="font-size: 8px; color: #92400e;">(Minta: {{ number_format($meta['jumlah_diminta'], 0, ',', '.') }})</span>
+                    @endif
+                </td>
+                <td class="text-right">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'harga', 'mode' => 'pdf', 'satuan' => $satuanRow])</td>
                 <td class="text-right">@include('partials.fifo_harga_cell', ['item' => $item, 'fifoEnabled' => $fifoEnabled, 'column' => 'total', 'mode' => 'pdf'])</td>
             </tr>
             @empty
             <tr>
-                <td colspan="9" class="text-center" style="padding: 20px;">Tidak ada data transaksi keluar persediaan pada filter/periode ini.</td>
+                <td colspan="10" class="text-center" style="padding: 20px;">Tidak ada data transaksi keluar persediaan pada filter/periode ini.</td>
             </tr>
             @endforelse
         </tbody>
         @if($transaksi->count() > 0)
         <tfoot>
             <tr>
-                <td colspan="8" class="text-right"><strong>Total Keseluruhan:</strong></td>
+                <td colspan="9" class="text-right"><strong>Total Keseluruhan:</strong></td>
                 <td class="text-right"><strong>Rp {{ number_format($transaksi->sum('total'), 0, ',', '.') }}</strong></td>
             </tr>
             <tr>
-                <td colspan="8" class="text-right"><strong>Total Item Keluar:</strong></td>
+                <td colspan="9" class="text-right"><strong>Total Item Keluar:</strong></td>
                 <td class="text-right"><strong>{{ number_format($transaksi->sum('jumlah_keluar'), 0, ',', '.') }} Item</strong></td>
             </tr>
         </tfoot>
