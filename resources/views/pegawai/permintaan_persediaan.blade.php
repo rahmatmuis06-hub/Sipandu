@@ -98,10 +98,23 @@
   .card-btn { flex: 1; padding: 9px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; border: none; display: flex; align-items: center; justify-content: center; gap: 6px; font-family: 'Plus Jakarta Sans', sans-serif; transition: all .2s; text-decoration: none; }
   .card-btn.detail { background: rgba(37,99,235,0.08); color: var(--primary); }
   .card-btn.detail:hover { background: rgba(37,99,235,0.15); }
+  .card-btn.edit { background: rgba(245,158,11,0.12); color: #b45309; }
+  .card-btn.edit:hover { background: rgba(245,158,11,0.22); }
   .card-btn.cancel { background: rgba(239,68,68,0.08); color: var(--danger); }
   .card-btn.cancel:hover { background: rgba(239,68,68,0.15); }
   .card-btn.surat { background: rgba(16,185,129,0.08); color: var(--success); }
   .card-btn.surat:hover { background: rgba(16,185,129,0.15); }
+  .edit-mode-banner {
+    display: none; align-items: center; justify-content: space-between; gap: 10px;
+    background: #FFFBEB; border: 1.5px solid #FDE68A; color: #92400E;
+    padding: 10px 14px; border-radius: 10px; margin-bottom: 16px; font-size: 12.5px; font-weight: 600;
+  }
+  .btn-cancel-edit {
+    background: #fff; color: #B45309; border: 1px solid #FCD34D;
+    border-radius: 7px; padding: 5px 10px; font-size: 11.5px; font-weight: 700;
+    cursor: pointer; font-family: inherit;
+  }
+  .btn-cancel-edit:hover { background: #FEF3C7; }
   .empty-state { text-align: center; padding: 60px 20px; }
   .empty-icon { font-size: 56px; color: #dde5f9; margin-bottom: 14px; }
   .empty-text { font-size: 15px; font-weight: 600; color: var(--text-primary); margin-bottom: 6px; }
@@ -181,13 +194,24 @@
     <div class="form-card animate d2" id="formCard">
       <div class="form-header">
         <div class="form-header-icon"><i class="fas fa-boxes-stacked"></i></div>
-        <div class="form-header-title">Buat Permintaan Baru</div>
-        <div class="form-header-sub">Pilih barang dari persediaan yang tersedia</div>
+        <div class="form-header-title" id="formHeaderTitle">Buat Permintaan Baru</div>
+        <div class="form-header-sub" id="formHeaderSub">Pilih barang dari persediaan yang tersedia</div>
       </div>
       
-      <form method="POST" action="{{ route('pegawai.permintaan-persediaan.store') }}" id="permintaanForm">
+      <form method="POST"
+            action="{{ route('pegawai.permintaan-persediaan.store') }}"
+            data-store-action="{{ route('pegawai.permintaan-persediaan.store') }}"
+            id="permintaanForm">
         @csrf
+        <input type="hidden" name="_method" id="permintaanFormMethod" value="POST">
         <div class="form-body">
+          <div id="editModeBanner" class="edit-mode-banner">
+            <div>
+              <i class="fas fa-pen-to-square" style="margin-right:6px;"></i>
+              <span id="editModeLabel">Sedang mengedit permintaan</span>
+            </div>
+            <button type="button" class="btn-cancel-edit" onclick="cancelEditPermintaan()">Batal Edit</button>
+          </div>
           
           <!-- PEMILIHAN BARANG PERSEDIAAN (BISA MULTI-ITEM) -->
           <div style="background: #F8FAFC; border: 1.5px dashed #CBD5E1; border-radius: 12px; padding: 16px; margin-bottom: 18px;">
@@ -271,7 +295,7 @@
           <div class="input-row">
             <div class="form-group">
               <div class="form-label"><i class="fas fa-calendar"></i> Tanggal Permintaan <span class="req">*</span></div>
-              <input type="date" class="form-input @error('tanggal_permintaan') border-red-500 @enderror" 
+              <input type="date" id="tanggal_permintaan" class="form-input @error('tanggal_permintaan') border-red-500 @enderror" 
                      name="tanggal_permintaan" value="{{ old('tanggal_permintaan') ?? date('Y-m-d') }}" required>
               @error('tanggal_permintaan')
                 <div class="text-danger" style="font-size:11px;margin-top:4px;color:var(--danger)">{{ $message }}</div>
@@ -281,7 +305,7 @@
 
           <div class="form-group">
             <div class="form-label"><i class="fas fa-bullseye"></i> Tujuan Penggunaan <span class="req">*</span></div>
-            <textarea class="form-textarea @error('tujuan_penggunaan') border-red-500 @enderror" 
+            <textarea id="tujuan_penggunaan" class="form-textarea @error('tujuan_penggunaan') border-red-500 @enderror" 
                       name="tujuan_penggunaan" rows="4" placeholder="Jelaskan tujuan penggunaan barang secara singkat dan jelas..."
                       required>{{ old('tujuan_penggunaan') }}</textarea>
             @error('tujuan_penggunaan')
@@ -296,9 +320,26 @@
             </div>
           @endif
 
+          @if(session('error'))
+            <div class="alert alert-danger" style="padding:12px;border-radius:10px;margin-bottom:16px;font-size:13px;display:flex;align-items:center;gap:8px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.2);color:#b91c1c;">
+              <i class="fas fa-exclamation-triangle" style="color:var(--danger)"></i>
+              {{ session('error') }}
+            </div>
+          @endif
+
+          @if($errors->any())
+            <div class="alert alert-danger" style="padding:12px;border-radius:10px;margin-bottom:16px;font-size:13px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.2);color:#b91c1c;">
+              <i class="fas fa-exclamation-triangle" style="color:var(--danger);margin-right:6px;"></i>
+              {{ $errors->first() }}
+            </div>
+          @endif
+
           <button type="submit" class="submit-btn" id="submitBtn">
             <i class="fas fa-paper-plane"></i> 
             Kirim Permintaan Persediaan
+          </button>
+          <button type="button" id="cancelEditSubmitBtn" onclick="cancelEditPermintaan()" style="display:none; width:100%; margin-top:10px; padding:11px; border-radius:10px; border:1.5px solid var(--border); background:#fff; color:var(--text-secondary); font-weight:700; font-size:13px; cursor:pointer; font-family:inherit;">
+            <i class="fas fa-times"></i> Batal Edit &amp; Kembali ke Buat Baru
           </button>
         </div>
       </form>
@@ -427,6 +468,39 @@
                 </button>
                 
                 @if($rawStatus == 'pending')
+                @php
+                  $editItemsPayload = $detailItems->count() > 0
+                    ? $detailItems->map(fn($d) => [
+                        'persediaan_id'  => $d->persediaan_id,
+                        'kode_barang'    => $d->kode_barang ?? ($d->persediaan->kode_barang ?? '-'),
+                        'nama_barang'    => $d->nama_barang ?? ($d->persediaan->nama_barang ?? '-'),
+                        'satuan'         => $d->satuan ?? ($d->persediaan->satuan ?? 'Unit'),
+                        'stok'           => (int) ($d->persediaan->jumlah ?? 0),
+                        'jumlah_diminta' => (int) $d->jumlah_diminta,
+                    ])->values()->all()
+                    : [[
+                        'persediaan_id'  => $item->persediaan_id,
+                        'kode_barang'    => $item->kode_barang ?? ($item->persediaan->kode_barang ?? '-'),
+                        'nama_barang'    => $item->nama_barang ?: ($item->persediaan->nama_barang ?? '-'),
+                        'satuan'         => $item->satuan ?? ($item->persediaan->satuan ?? 'Unit'),
+                        'stok'           => (int) ($item->persediaan->jumlah ?? 0),
+                        'jumlah_diminta' => (int) $item->jumlah_diminta,
+                    ]];
+                  $editPayload = [
+                    'id'                 => $item->id,
+                    'req_code'           => 'REQ-' . str_pad($item->id, 4, '0', STR_PAD_LEFT),
+                    'update_url'         => route('pegawai.permintaan-persediaan.update', $item->id),
+                    'tanggal_permintaan' => $item->tanggal_permintaan ? \Carbon\Carbon::parse($item->tanggal_permintaan)->format('Y-m-d') : date('Y-m-d'),
+                    'tujuan_penggunaan'  => (string) ($item->tujuan_penggunaan ?? ''),
+                    'items'              => $editItemsPayload,
+                  ];
+                @endphp
+                <button type="button"
+                  class="card-btn edit"
+                  data-edit='{{ json_encode($editPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) }}'
+                  onclick="startEditPermintaan(this)">
+                  <i class="fas fa-pen-to-square"></i> Edit
+                </button>
                 <button class="card-btn cancel" onclick="cancelRequest({{ $item->id }})">
                   <i class="fas fa-xmark"></i> Batalkan
                 </button>
@@ -630,6 +704,94 @@
 
 <script>
 let daftarPermintaan = [];
+let editingPermintaanId = null;
+const DEFAULT_TGL_PERMINTAAN = @json(date('Y-m-d'));
+
+window.startEditPermintaan = function(btn) {
+  let payload = null;
+  try {
+    payload = JSON.parse(btn.getAttribute('data-edit') || '{}');
+  } catch (e) {
+    return;
+  }
+  if (!payload || !payload.id) return;
+
+  editingPermintaanId = payload.id;
+
+  const form = document.getElementById('permintaanForm');
+  const methodInput = document.getElementById('permintaanFormMethod');
+  const banner = document.getElementById('editModeBanner');
+  const label = document.getElementById('editModeLabel');
+  const titleEl = document.getElementById('formHeaderTitle');
+  const subEl = document.getElementById('formHeaderSub');
+  const submitBtn = document.getElementById('submitBtn');
+  const cancelSubmitBtn = document.getElementById('cancelEditSubmitBtn');
+
+  if (form) form.action = payload.update_url;
+  if (methodInput) methodInput.value = 'PUT';
+  if (banner) banner.style.display = 'flex';
+  if (label) label.textContent = `Sedang mengedit ${payload.req_code} (Status Pending)`;
+  if (titleEl) titleEl.textContent = `Edit ${payload.req_code}`;
+  if (subEl) subEl.textContent = 'Ubah daftar barang, jumlah, tanggal, atau tujuan penggunaan';
+  if (submitBtn) submitBtn.innerHTML = '<i class="fas fa-floppy-disk"></i> Simpan Perubahan';
+  if (cancelSubmitBtn) cancelSubmitBtn.style.display = 'block';
+
+  daftarPermintaan = Array.isArray(payload.items)
+    ? payload.items.map(it => ({
+        persediaan_id: String(it.persediaan_id || ''),
+        kode_barang: it.kode_barang || '-',
+        nama_barang: it.nama_barang || '-',
+        satuan: it.satuan || 'Unit',
+        stok: parseInt(it.stok, 10) || 0,
+        jumlah_diminta: parseInt(it.jumlah_diminta, 10) || 1
+      })).filter(it => it.persediaan_id !== '')
+    : [];
+
+  renderTabelPermintaan();
+
+  const tglInput = document.getElementById('tanggal_permintaan');
+  const tujuanInput = document.getElementById('tujuan_penggunaan');
+  if (tglInput && payload.tanggal_permintaan) tglInput.value = payload.tanggal_permintaan;
+  if (tujuanInput) tujuanInput.value = payload.tujuan_penggunaan || '';
+
+  $('#persediaanSelect').val('').trigger('change');
+  const jumlahInput = document.getElementById('jumlah_diminta');
+  if (jumlahInput) jumlahInput.value = 1;
+
+  document.getElementById('formCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+window.cancelEditPermintaan = function() {
+  editingPermintaanId = null;
+
+  const form = document.getElementById('permintaanForm');
+  const methodInput = document.getElementById('permintaanFormMethod');
+  const banner = document.getElementById('editModeBanner');
+  const titleEl = document.getElementById('formHeaderTitle');
+  const subEl = document.getElementById('formHeaderSub');
+  const submitBtn = document.getElementById('submitBtn');
+  const cancelSubmitBtn = document.getElementById('cancelEditSubmitBtn');
+
+  if (form && form.dataset.storeAction) form.action = form.dataset.storeAction;
+  if (methodInput) methodInput.value = 'POST';
+  if (banner) banner.style.display = 'none';
+  if (titleEl) titleEl.textContent = 'Buat Permintaan Baru';
+  if (subEl) subEl.textContent = 'Pilih barang dari persediaan yang tersedia';
+  if (submitBtn) submitBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Kirim Permintaan Persediaan';
+  if (cancelSubmitBtn) cancelSubmitBtn.style.display = 'none';
+
+  daftarPermintaan = [];
+  renderTabelPermintaan();
+
+  const tglInput = document.getElementById('tanggal_permintaan');
+  const tujuanInput = document.getElementById('tujuan_penggunaan');
+  if (tglInput) tglInput.value = DEFAULT_TGL_PERMINTAAN;
+  if (tujuanInput) tujuanInput.value = '';
+
+  $('#persediaanSelect').val('').trigger('change');
+  const jumlahInput = document.getElementById('jumlah_diminta');
+  if (jumlahInput) jumlahInput.value = 1;
+};
 
 function tambahItemKeDaftarPermintaan() {
   const select = document.getElementById('persediaanSelect');
@@ -961,7 +1123,9 @@ class PermintaanController {
     
     const submitBtn = document.getElementById('submitBtn');
     if (submitBtn) {
-      submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Mengirim Permintaan...';
+      submitBtn.innerHTML = editingPermintaanId !== null
+        ? '<i class="fas fa-spinner fa-spin"></i> Menyimpan Perubahan...'
+        : '<i class="fas fa-spinner fa-spin"></i> Mengirim Permintaan...';
       submitBtn.disabled = true;
     }
   }
@@ -1071,8 +1235,13 @@ document.addEventListener('DOMContentLoaded', () => {
             statusBadge.className = 'status-badge cancelled';
             statusBadge.innerHTML = '<i class="fas fa-ban"></i> Dibatalkan';
           }
+          const editBtn = card.querySelector('.card-btn.edit');
+          if (editBtn) editBtn.remove();
           const cancelBtn = card.querySelector('.card-btn.cancel');
           if (cancelBtn) cancelBtn.remove();
+          if (editingPermintaanId === id) {
+            window.cancelEditPermintaan();
+          }
         }
       } else {
         showToast('❌ Gagal membatalkan: ' + (data.message || 'Unknown error'), 'error');

@@ -493,6 +493,7 @@ Route::middleware('auth')->group(function () {
             //PERMINTAAN PERSEDIAAN
             Route::get('/permintaan-persediaan', [PegawaiController::class, 'permintaanPersediaan'])->name('permintaan-persediaan');
             Route::post('/permintaan-persediaan', [PegawaiController::class, 'storePermintaanPersediaan'])->name('permintaan-persediaan.store');
+            Route::put('/permintaan-persediaan/{id}', [PegawaiController::class, 'updatePermintaanPersediaan'])->name('permintaan-persediaan.update');
             Route::get('/permintaan-persediaan/{id}', [PegawaiController::class, 'detailPermintaanPersediaan'])->name('permintaan_persediaan.detail');
             Route::post('/permintaan-persediaan/{id}/cancel', [PegawaiController::class, 'cancelPermintaanPersediaan'])->name('permintaan_persediaan.cancel');
             Route::get('/permintaan-persediaan/{id}/json', [PegawaiController::class, 'showPermintaanPersediaanJson']);

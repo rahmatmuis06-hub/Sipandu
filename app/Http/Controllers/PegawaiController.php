@@ -758,6 +758,118 @@ class PegawaiController extends Controller
             ->with('success', 'Permintaan berhasil dikirim! Menunggu persetujuan Admin Persediaan.');
     }
 
+    public function updatePermintaanPersediaan(Request $request, $id)
+    {
+        $request->validate([
+            'items'                  => 'required|array|min:1',
+            'items.*.persediaan_id'  => 'required|integer|exists:persediaan,id',
+            'items.*.jumlah_diminta' => 'required|integer|min:1',
+            'tanggal_permintaan'     => 'required|date',
+            'tujuan_penggunaan'      => 'required|string|max:1000',
+        ], [
+            'items.required'              => 'Daftar barang persediaan tidak boleh kosong.',
+            'items.min'                   => 'Silakan pilih minimal 1 barang persediaan.',
+            'items.*.jumlah_diminta.min'  => 'Jumlah diminta minimal 1.',
+            'tanggal_permintaan.required' => 'Tanggal permintaan wajib diisi.',
+            'tujuan_penggunaan.required'  => 'Tujuan penggunaan wajib diisi.',
+        ]);
+
+        // Gabungkan item dengan persediaan_id yang sama sambil mempertahankan urutan input
+        $aggregatedQty = [];
+        foreach ($request->items as $it) {
+            $pid = (int) $it['persediaan_id'];
+            $qty = (int) $it['jumlah_diminta'];
+            $aggregatedQty[$pid] = ($aggregatedQty[$pid] ?? 0) + $qty;
+        }
+
+        $result = DB::transaction(function () use ($request, $id, $aggregatedQty) {
+            $permintaan = PermintaanPersediaan::where('user_id', Auth::id())
+                ->whereKey($id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($permintaan->status !== 'pending') {
+                return ['error' => 'Permintaan yang sudah diproses admin tidak dapat diubah lagi.'];
+            }
+
+            $verifiedItems = [];
+            foreach ($aggregatedQty as $persId => $qty) {
+                $persediaan = Persediaan::whereKey($persId)->lockForUpdate()->first();
+                if (!$persediaan || $persediaan->kode_kategori === 'BLN' || $persediaan->kategori === 'Barang Lainnya') {
+                    return ['error' => 'Barang persediaan yang dipilih tidak ditemukan atau tidak valid.'];
+                }
+
+                $jumlahSedangDiproses = (int) PermintaanPersediaan::where('persediaan_id', $persediaan->id)
+                    ->where('id', '!=', $permintaan->id)
+                    ->whereDoesntHave('items')
+                    ->whereIn('status', ['pending', 'dalam_review', 'diteruskan_kasubag'])
+                    ->sum(DB::raw('COALESCE(jumlah_disetujui, jumlah_diminta)'));
+
+                $detailSedangDiproses = (int) DetailPermintaanPersediaan::where('persediaan_id', $persediaan->id)
+                    ->where('permintaan_persediaan_id', '!=', $permintaan->id)
+                    ->whereHas('permintaanPersediaan', function ($q) {
+                        $q->whereIn('status', ['pending', 'dalam_review', 'diteruskan_kasubag']);
+                    })->sum(DB::raw('COALESCE(jumlah_disetujui, jumlah_diminta)'));
+
+                $totalAntrean = $jumlahSedangDiproses + $detailSedangDiproses;
+                $sisaStokRiil = (int) $persediaan->jumlah - $totalAntrean;
+
+                if ($qty > $sisaStokRiil) {
+                    return [
+                        'error' => "Stok barang '{$persediaan->nama_barang}' yang bisa diminta saat ini hanya {$sisaStokRiil} {$persediaan->satuan}. (Terdapat {$totalAntrean} {$persediaan->satuan} dalam antrean pengajuan pegawai lain)."
+                    ];
+                }
+
+                $verifiedItems[] = [
+                    'persediaan'     => $persediaan,
+                    'jumlah_diminta' => $qty,
+                ];
+            }
+
+            $first = $verifiedItems[0]['persediaan'];
+            $totalDiminta = array_sum(array_column($verifiedItems, 'jumlah_diminta'));
+            $itemCount = count($verifiedItems);
+            $namaHeader = $itemCount > 1
+                ? "{$first->nama_barang} (+ " . ($itemCount - 1) . " barang lainnya)"
+                : $first->nama_barang;
+
+            $permintaan->update([
+                'kode_barang'        => $first->kode_barang,
+                'nama_barang'        => $namaHeader,
+                'persediaan_id'      => $first->id,
+                'jumlah_diminta'     => $totalDiminta,
+                'satuan'             => $itemCount > 1 ? 'Beragam' : $first->satuan,
+                'tanggal_permintaan' => $request->tanggal_permintaan,
+                'tujuan_penggunaan'  => $request->tujuan_penggunaan,
+            ]);
+
+            $permintaan->items()->delete();
+
+            foreach ($verifiedItems as $v) {
+                $p = $v['persediaan'];
+                DetailPermintaanPersediaan::create([
+                    'permintaan_persediaan_id' => $permintaan->id,
+                    'persediaan_id'            => $p->id,
+                    'kode_barang'              => $p->kode_barang,
+                    'nama_barang'              => $p->nama_barang,
+                    'satuan'                   => $p->satuan,
+                    'jumlah_diminta'           => $v['jumlah_diminta'],
+                ]);
+            }
+
+            return ['permintaan' => $permintaan, 'count' => $itemCount];
+        });
+
+        if (isset($result['error'])) {
+            return back()->with('error', $result['error'])->withInput();
+        }
+
+        $reqCode = 'REQ-' . str_pad((string) $result['permintaan']->id, 4, '0', STR_PAD_LEFT);
+
+        return redirect()->route('pegawai.permintaan-persediaan')
+            ->with('success', "Permintaan {$reqCode} ({$result['count']} item) berhasil diperbarui! Menunggu persetujuan Admin Persediaan.");
+    }
+
     public function detailPermintaanPersediaan($id)
     {
         $permintaan = PermintaanPersediaan::with(['persediaan', 'items', 'user', 'reviewedBy', 'approvedByKasubag'])
