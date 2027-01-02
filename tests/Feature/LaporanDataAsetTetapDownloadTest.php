@@ -241,4 +241,128 @@ class LaporanDataAsetTetapDownloadTest extends TestCase
         $singleSpreadsheet = IOFactory::load($singleExcel->baseResponse->getFile()->getPathname());
         $this->assertSame(['Februari 2026'], $singleSpreadsheet->getSheetNames());
     }
+
+    public function test_menu_data_bmn_keseluruhan_ekspor_semua_tahun_tanpa_rekap_periode(): void
+    {
+        $adminAset = User::factory()->create(['role' => 'adminasettetap', 'is_active' => true]);
+        $kasubag = User::factory()->create(['role' => 'kasubag', 'is_active' => true]);
+        $superadmin = User::factory()->create(['role' => 'superadmin', 'is_active' => true]);
+        $pegawai = User::factory()->create(['role' => 'pegawai', 'is_active' => true]);
+        $adminPersediaan = User::factory()->create(['role' => 'adminpersediaan', 'is_active' => true]);
+
+        AssetTetap::create([
+            'tanggal_input'     => '2026-01-10',
+            'kode_barang'       => '3050101001',
+            'nup'               => '1',
+            'nama_barang'       => 'Lemari Arsip 2015',
+            'merek'             => 'Brother',
+            'kategori'          => 'Peralatan Kantor',
+            'tanggal_perolehan' => '2015-05-10',
+            'nilai_perolehan'   => 2500000,
+            'kondisi'           => 'baik',
+            'lokasi'            => 'Gudang Arsip',
+            'jumlah'            => 2,
+            'status'            => 'Tersedia',
+        ]);
+
+        AssetTetap::create([
+            'tanggal_input'     => '2026-01-11',
+            'kode_barang'       => '3020101001',
+            'nup'               => '1',
+            'nama_barang'       => 'Mobil Dinas 2020',
+            'merek'             => 'Toyota Hilux',
+            'kategori'          => 'Kendaraan Dinas',
+            'tanggal_perolehan' => '2020-08-15',
+            'nilai_perolehan'   => 310000000,
+            'kondisi'           => 'rusak berat',
+            'lokasi'            => 'Garasi BPMP',
+            'jumlah'            => 1,
+            'status'            => 'Tersedia',
+        ]);
+
+        AssetTetap::create([
+            'tanggal_input'     => '2026-01-12',
+            'kode_barang'       => '3050101002',
+            'nup'               => '3',
+            'nama_barang'       => 'Laptop Staff 2026',
+            'merek'             => 'Asus',
+            'kategori'          => 'Peralatan Elektronik',
+            'tanggal_perolehan' => '2026-01-12',
+            'nilai_perolehan'   => 12000000,
+            'kondisi'           => 'baik',
+            'lokasi'            => 'Ruang Kerja',
+            'jumlah'            => 1,
+            'status'            => 'Tersedia',
+        ]);
+
+        // Kontrol akses per role
+        $web = $this->actingAs($adminAset)->get(route('adminasettetap.data-bmn-keseluruhan'));
+        $web->assertOk();
+        $web->assertSee('Unduh Data BMN Keseluruhan');
+        $web->assertDontSee('Ringkasan Rekap Per Bulan');
+        $web->assertSee('Lemari Arsip 2015');
+        $web->assertSee('Mobil Dinas 2020');
+        $web->assertSee('Laptop Staff 2026');
+        $web->assertSee('3 Item');
+        $web->assertSee('4 total unit');
+        $web->assertSee('Rp 324.500.000');
+
+        $this->actingAs($kasubag)->get(route('adminasettetap.data-bmn-keseluruhan'))->assertOk();
+        $this->actingAs($superadmin)->get(route('adminasettetap.data-bmn-keseluruhan'))->assertOk();
+        $this->actingAs($pegawai)->get(route('adminasettetap.data-bmn-keseluruhan'))->assertForbidden();
+        $this->actingAs($adminPersediaan)->get(route('adminasettetap.data-bmn-keseluruhan'))->assertForbidden();
+
+        // Excel 1-sheet keseluruhan berisi seluruh tahun (2015, 2020, 2026) + baris total
+        $excelRes = $this->actingAs($adminAset)->get(route('adminasettetap.data-bmn-keseluruhan.excel'));
+        $excelRes->assertOk();
+        $excelDisp = (string) $excelRes->headers->get('content-disposition');
+        $this->assertStringContainsString('Data_BMN_Keseluruhan_', $excelDisp);
+
+        $spreadsheet = IOFactory::load($excelRes->baseResponse->getFile()->getPathname());
+        $this->assertSame(['Data BMN Keseluruhan'], $spreadsheet->getSheetNames());
+        $sheet = $spreadsheet->getSheetByName('Data BMN Keseluruhan');
+        $sheetRows = $sheet->toArray();
+        $serialized = json_encode($sheetRows);
+        $this->assertStringContainsString('Lemari Arsip 2015', $serialized);
+        $this->assertStringContainsString('Mobil Dinas 2020', $serialized);
+        $this->assertStringContainsString('Laptop Staff 2026', $serialized);
+        $this->assertStringContainsString('TOTAL KESELURUHAN (3 Item)', $serialized);
+        $this->assertSame('"Rp "#,##0', $sheet->getCell('M2')->getStyle()->getNumberFormat()->getFormatCode());
+        $this->assertStringStartsWith('Rp ', $sheet->getCell('M2')->getFormattedValue());
+
+        // PDF & mode Cetak/Print keseluruhan
+        $pdfRes = $this->actingAs($adminAset)->get(route('adminasettetap.data-bmn-keseluruhan.pdf'));
+        $pdfRes->assertOk();
+        $pdfRes->assertHeader('content-type', 'application/pdf');
+        $this->assertStringContainsString('Data_BMN_Keseluruhan_', (string) $pdfRes->headers->get('content-disposition'));
+
+        $printRes = $this->actingAs($adminAset)->get(route('adminasettetap.data-bmn-keseluruhan.print'));
+        $printRes->assertOk();
+        $printRes->assertSee('Mode Cetak / Simpan PDF Lengkap');
+        $printRes->assertSee('Lemari Arsip 2015');
+        $printRes->assertSee('Mobil Dinas 2020');
+        $printRes->assertSee('Laptop Staff 2026');
+
+        // Filter atribut (jenis, kondisi, search)
+        $filteredWeb = $this->actingAs($adminAset)->get(route('adminasettetap.data-bmn-keseluruhan', [
+            'jenis'   => 'kendaraan',
+            'kondisi' => 'Rusak Berat',
+            'search'  => 'Hilux',
+        ]));
+        $filteredWeb->assertOk();
+        $filteredWeb->assertSee('Mobil Dinas 2020');
+        $filteredWeb->assertDontSee('Lemari Arsip 2015');
+        $filteredWeb->assertDontSee('Laptop Staff 2026');
+
+        $filteredExcel = $this->actingAs($adminAset)->get(route('adminasettetap.data-bmn-keseluruhan.excel', [
+            'jenis'   => 'kendaraan',
+            'kondisi' => 'Rusak Berat',
+            'search'  => 'Hilux',
+        ]));
+        $filteredExcel->assertOk();
+        $filteredSheet = IOFactory::load($filteredExcel->baseResponse->getFile()->getPathname())->getSheet(0);
+        $filteredJson = json_encode($filteredSheet->toArray());
+        $this->assertStringContainsString('Mobil Dinas 2020', $filteredJson);
+        $this->assertStringNotContainsString('Lemari Arsip 2015', $filteredJson);
+    }
 }

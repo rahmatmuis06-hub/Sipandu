@@ -278,6 +278,9 @@
         <div style="margin-top:8px;"><span class="periode-pill">Periode: {{ $periodeLabel ?? 'Semua Periode' }}</span></div>
       </div>
       <div class="page-actions">
+        <a href="{{ route('adminasettetap.data-bmn-keseluruhan', request()->only(['search', 'kategori', 'kondisi', 'status'])) }}" class="btn-month-shortcut" style="border-color:#BFDBFE; background:#EFF6FF; color:#1D4ED8;">
+          Data BMN Keseluruhan
+        </a>
         <a href="{{ route('adminasettetap.laporan-data-aset-tetap.pdf', request()->query()) }}" class="btn-unduh" target="_blank">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="white">
             <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>

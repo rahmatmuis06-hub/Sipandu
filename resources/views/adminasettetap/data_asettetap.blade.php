@@ -1256,6 +1256,25 @@
                     <button type="button" id="btnSubmitDlAsetExcel" class="btn" style="background:linear-gradient(135deg,#059669,#047857); color:white; padding:10px 18px;" onclick="submitDownloadAset('excel')">Unduh Excel</button>
                 </div>
             </form>
+
+            <div style="margin-top:16px; padding-top:14px; border-top:1px dashed var(--border);">
+                <div style="font-size:12px; font-weight:700; color:#1E293B; margin-bottom:8px;">Unduh Semua BMN (Tanpa Rekap Periode)</div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <a href="{{ route('adminasettetap.data-bmn-keseluruhan.excel', request()->only(['search', 'kondisi', 'jenis'])) }}"
+                       style="padding:8px 14px; border-radius:8px; background:#ECFDF5; color:#047857; border:1px solid #6EE7B7; font-size:12px; font-weight:700; text-decoration:none;">
+                        Excel Semua BMN
+                    </a>
+                    <a href="{{ route('adminasettetap.data-bmn-keseluruhan.pdf', request()->only(['search', 'kondisi', 'jenis'])) }}"
+                       target="_blank"
+                       style="padding:8px 14px; border-radius:8px; background:#FFF7ED; color:#C2410C; border:1px solid #FDBA74; font-size:12px; font-weight:700; text-decoration:none;">
+                        PDF Semua BMN
+                    </a>
+                    <a href="{{ route('adminasettetap.data-bmn-keseluruhan', request()->only(['search', 'kondisi', 'jenis'])) }}"
+                       style="padding:8px 14px; border-radius:8px; background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE; font-size:12px; font-weight:700; text-decoration:none;">
+                        Buka Menu BMN Keseluruhan
+                    </a>
+                </div>
+            </div>
         </div>
     </div>
 

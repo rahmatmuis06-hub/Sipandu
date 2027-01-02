@@ -17,6 +17,7 @@ use App\Models\SurveyKepuasan;
 use Carbon\Carbon;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Maatwebsite\Excel\Facades\Excel;
+use App\Exports\DataBmnKeseluruhanExport;
 use App\Exports\LaporanDataAsetTetapExport;
 use App\Exports\LaporanExport;
 use Illuminate\Support\Facades\DB;
@@ -922,6 +923,195 @@ class LaporanController extends Controller
         $filename = 'Laporan_Data_Aset_Tetap_' . $data['filenameSuffix'] . '.xlsx';
 
         return Excel::download(new LaporanDataAsetTetapExport($data['monthlyRecaps']), $filename);
+    }
+
+    /**
+     * Bangun query Data BMN Keseluruhan tanpa filter periode/rekap bulanan.
+     */
+    private function buildDataBmnKeseluruhanQuery(Request $request): array
+    {
+        $query = AssetTetap::query();
+
+        if ($request->filled('search')) {
+            $search = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($search) {
+                $q->where('nama_barang', 'like', '%' . $search . '%')
+                    ->orWhere('kode_barang', 'like', '%' . $search . '%')
+                    ->orWhere('nup', 'like', '%' . $search . '%')
+                    ->orWhere('merek', 'like', '%' . $search . '%')
+                    ->orWhere('kategori', 'like', '%' . $search . '%')
+                    ->orWhere('lokasi', 'like', '%' . $search . '%');
+            });
+        }
+
+        if ($request->filled('jenis')) {
+            $jenis = strtolower(trim((string) $request->input('jenis')));
+            if ($jenis === 'kendaraan') {
+                $query->onlyKendaraan();
+            } elseif (in_array($jenis, ['aset', 'non_kendaraan'], true)) {
+                $query->excludeKendaraan();
+            }
+        }
+
+        if ($request->filled('kategori')) {
+            $query->where('kategori', $request->input('kategori'));
+        }
+
+        if ($request->filled('kondisi')) {
+            $kondisi = trim((string) $request->input('kondisi'));
+            $query->where(function ($sub) use ($kondisi) {
+                $sub->where('kondisi', $kondisi)
+                    ->orWhere('kondisi', strtolower($kondisi))
+                    ->orWhere('kondisi', ucwords(strtolower($kondisi)));
+            });
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->input('status'));
+        }
+
+        $stats = [
+            'total_aset'   => (clone $query)->count(),
+            'total_unit'   => (int) ((clone $query)->sum(DB::raw('COALESCE(jumlah, 1)')) ?? 0),
+            'total_nilai'  => (float) ((clone $query)->sum('nilai_perolehan') ?? 0),
+            'baik'         => (clone $query)->whereRaw("LOWER(COALESCE(kondisi, '')) = 'baik'")->count(),
+            'rusak_ringan' => (clone $query)->whereRaw("LOWER(COALESCE(kondisi, '')) = 'rusak ringan'")->count(),
+            'rusak_berat'  => (clone $query)->whereRaw("LOWER(COALESCE(kondisi, '')) = 'rusak berat'")->count(),
+        ];
+
+        $kategoriSummary = (clone $query)
+            ->selectRaw("COALESCE(NULLIF(TRIM(kategori), ''), 'Tanpa Kategori') as kategori_label")
+            ->selectRaw('COUNT(*) as total_item')
+            ->selectRaw('SUM(COALESCE(jumlah, 1)) as total_unit')
+            ->selectRaw('SUM(COALESCE(nilai_perolehan, 0)) as total_nilai')
+            ->selectRaw("SUM(CASE WHEN LOWER(COALESCE(kondisi, '')) = 'baik' THEN 1 ELSE 0 END) as baik")
+            ->selectRaw("SUM(CASE WHEN LOWER(COALESCE(kondisi, '')) = 'rusak ringan' THEN 1 ELSE 0 END) as rusak_ringan")
+            ->selectRaw("SUM(CASE WHEN LOWER(COALESCE(kondisi, '')) = 'rusak berat' THEN 1 ELSE 0 END) as rusak_berat")
+            ->groupBy('kategori_label')
+            ->orderByDesc('total_nilai')
+            ->get();
+
+        $kategoriOptions = AssetTetap::whereNotNull('kategori')
+            ->where('kategori', '!=', '')
+            ->select('kategori')
+            ->distinct()
+            ->orderBy('kategori')
+            ->pluck('kategori');
+
+        $statusOptions = AssetTetap::whereNotNull('status')
+            ->where('status', '!=', '')
+            ->select('status')
+            ->distinct()
+            ->orderBy('status')
+            ->pluck('status');
+
+        if ($statusOptions->isEmpty()) {
+            $statusOptions = collect(['Tersedia', 'Dipinjam', 'Rusak', 'Keluar']);
+        }
+
+        return compact('query', 'stats', 'kategoriSummary', 'kategoriOptions', 'statusOptions');
+    }
+
+    /**
+     * Halaman Unduh Data BMN Keseluruhan (tanpa rekap per bulan/periode).
+     */
+    public function dataBmnKeseluruhan(Request $request)
+    {
+        $data = $this->buildDataBmnKeseluruhanQuery($request);
+        $assets = (clone $data['query'])
+            ->orderBy('kategori')
+            ->orderBy('kode_barang')
+            ->orderBy('nup')
+            ->orderBy('id')
+            ->paginate(50)
+            ->withQueryString();
+
+        return view('adminasettetap.laporan.data_bmn_keseluruhan', [
+            'assets'          => $assets,
+            'stats'           => $data['stats'],
+            'kategoriSummary' => $data['kategoriSummary'],
+            'kategoriOptions' => $data['kategoriOptions'],
+            'statusOptions'   => $data['statusOptions'],
+        ]);
+    }
+
+    /**
+     * Download Data BMN Keseluruhan dalam format Excel 1-Sheet (tanpa rekap periode).
+     */
+    public function downloadDataBmnKeseluruhanExcel(Request $request)
+    {
+        ini_set('max_execution_time', 300);
+        ini_set('memory_limit', '512M');
+
+        $data = $this->buildDataBmnKeseluruhanQuery($request);
+        $assets = (clone $data['query'])
+            ->orderBy('kategori')
+            ->orderBy('kode_barang')
+            ->orderBy('nup')
+            ->orderBy('id')
+            ->get();
+
+        $filename = 'Data_BMN_Keseluruhan_' . now()->format('Y-m-d') . '.xlsx';
+
+        return Excel::download(new DataBmnKeseluruhanExport($assets), $filename);
+    }
+
+    /**
+     * Download Data BMN Keseluruhan dalam format PDF (tanpa rekap periode).
+     */
+    public function downloadDataBmnKeseluruhanPdf(Request $request)
+    {
+        ini_set('max_execution_time', 300);
+        ini_set('memory_limit', '512M');
+
+        $data = $this->buildDataBmnKeseluruhanQuery($request);
+        $pdfLimit = 2000;
+        $isTruncated = ($data['stats']['total_aset'] ?? 0) > $pdfLimit;
+
+        $assets = (clone $data['query'])
+            ->orderBy('kategori')
+            ->orderBy('kode_barang')
+            ->orderBy('nup')
+            ->orderBy('id')
+            ->limit($pdfLimit)
+            ->get();
+
+        $pdf = Pdf::loadView('adminasettetap.laporan.exports.data-bmn-keseluruhan', [
+            'assets'          => $assets,
+            'stats'           => $data['stats'],
+            'kategoriSummary' => $data['kategoriSummary'],
+            'isPrintMode'     => false,
+            'isTruncated'     => $isTruncated,
+            'pdfLimit'        => $pdfLimit,
+        ])->setPaper('a4', 'landscape');
+
+        return $pdf->download('Data_BMN_Keseluruhan_' . now()->format('Y-m-d') . '.pdf');
+    }
+
+    /**
+     * Tampilan Cetak / Simpan PDF Lengkap Data BMN Keseluruhan (mendukung ribuan baris tanpa batas DomPDF).
+     */
+    public function printDataBmnKeseluruhan(Request $request)
+    {
+        ini_set('max_execution_time', 300);
+        ini_set('memory_limit', '512M');
+
+        $data = $this->buildDataBmnKeseluruhanQuery($request);
+        $assets = (clone $data['query'])
+            ->orderBy('kategori')
+            ->orderBy('kode_barang')
+            ->orderBy('nup')
+            ->orderBy('id')
+            ->get();
+
+        return view('adminasettetap.laporan.exports.data-bmn-keseluruhan', [
+            'assets'          => $assets,
+            'stats'           => $data['stats'],
+            'kategoriSummary' => $data['kategoriSummary'],
+            'isPrintMode'     => true,
+            'isTruncated'     => false,
+            'pdfLimit'        => null,
+        ]);
     }
 
     private function prepareTransaksiKeluarData($request) { return []; }

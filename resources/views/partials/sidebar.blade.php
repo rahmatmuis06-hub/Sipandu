@@ -207,6 +207,11 @@
                             'route' => 'adminasettetap.laporan-data-aset-tetap',
                         ],
                         [
+                            'href' => route('adminasettetap.data-bmn-keseluruhan'),
+                            'label' => 'Unduh Data BMN Keseluruhan',
+                            'route' => 'adminasettetap.data-bmn-keseluruhan',
+                        ],
+                        [
                             'href' => route('adminasettetap.laporan-transaksi-keluar'),
                             'label' => 'Laporan Transaksi Keluar',
                             'route' => 'adminasettetap.laporan-transaksi-keluar',
