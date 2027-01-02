@@ -1162,7 +1162,9 @@ class AdminPersediaanController extends Controller
 
         try {
             $import = new PersediaanImport();
-            Excel::import($import, $request->file('file_excel'));
+            \App\Services\ActivityLogger::withoutLogging(function () use ($import, $request) {
+                Excel::import($import, $request->file('file_excel'));
+            });
 
             $total = $import->insertedCount + $import->updatedCount;
             if ($total === 0) {
@@ -1175,6 +1177,25 @@ class AdminPersediaanController extends Controller
                     return back()->with('error', "Terbaca {$import->rowsCount} baris di Excel, tetapi tidak ada nama barang yang valid. Kolom terbaca: [{$keys}].");
                 }
             }
+
+            $fileName = $request->file('file_excel')?->getClientOriginalName() ?? 'file-excel';
+            \App\Services\ActivityLogger::record(
+                'imported',
+                'persediaan',
+                "Import massal Persediaan: {$total} data ({$import->insertedCount} baru, {$import->updatedCount} diperbarui)",
+                [
+                    'subject_label' => $fileName,
+                    'changes' => [
+                        'meta' => [
+                            'file' => $fileName,
+                            'total_diproses' => $total,
+                            'baru' => $import->insertedCount,
+                            'diperbarui' => $import->updatedCount,
+                            'dilewati' => $import->skippedCount,
+                        ],
+                    ],
+                ]
+            );
 
             $pesan = "Berhasil memproses {$total} data persediaan ({$import->insertedCount} baru ditambahkan, {$import->updatedCount} diperbarui)";
             if ($import->skippedCount > 0) {

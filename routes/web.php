@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AdminSarprasController;
 use App\Http\Controllers\AdminAsettetapController;
 use App\Http\Controllers\PegawaiController;
@@ -82,6 +83,11 @@ Route::middleware('auth')->group(function () {
             Route::post('/kelola-data/arsip-dibatalkan/{kategori}/{id}/restore', [SuperadminController::class, 'restoreArsipDibatalkan'])->name('kelola-data.arsip.restore');
             Route::delete('/kelola-data/arsip-dibatalkan/{kategori}/{id}/force', [SuperadminController::class, 'forceDeleteArsipDibatalkan'])->name('kelola-data.arsip.force-delete');
             Route::post('/pengaturan/toggle-fifo', [SuperadminController::class, 'toggleFifoPersediaan'])->name('toggle-fifo');
+
+            // Log Aktivitas & Audit Trail
+            Route::get('/log-aktivitas', [ActivityLogController::class, 'index'])->name('log-aktivitas');
+            Route::get('/log-aktivitas/export', [ActivityLogController::class, 'exportExcel'])->name('log-aktivitas.export');
+            Route::post('/log-aktivitas/prune', [ActivityLogController::class, 'prune'])->name('log-aktivitas.prune');
         });
 
     // ──────────────────────────────────────────────────────────────────
@@ -381,7 +387,7 @@ Route::middleware('auth')->group(function () {
             // ========== CRUD TRANSAKSI MASUK ASET TETAP ==========
             Route::get('/transaksi-masuk/create', [AdminAsettetapController::class, 'createTransaksiMasuk'])->name('transaksi-masuk.create');
             Route::post('/transaksi-masuk', [AdminAsettetapController::class, 'storeTransaksiMasuk'])->name('transaksi-masuk.store');
-            Route::get('/transaksi-masuk/{transaksi}', [AdminAsettetapController::class, 'showTransaksiMasuk'])->name('transaksi-masuk.show');
+            Route::get('/transaksi-masuk/{transaksi}', [AdminAsettetapController::class, 'showTransaksiMasuk'])->whereNumber('transaksi')->name('transaksi-masuk.show');
             Route::get('/transaksi-masuk/{transaksi}/edit', [AdminAsettetapController::class, 'editTransaksiMasuk'])->name('transaksi-masuk.edit');
             Route::put('/transaksi-masuk/{transaksi}', [AdminAsettetapController::class, 'updateTransaksiMasuk'])->name('transaksi-masuk.update');
             Route::delete('/transaksi-masuk/{transaksi}', [AdminAsettetapController::class, 'destroyTransaksiMasuk'])->name('transaksi-masuk.destroy');
@@ -418,6 +424,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/data-bmn-keseluruhan', [LaporanController::class, 'dataBmnKeseluruhan'])->name('data-bmn-keseluruhan');
             Route::get('/data-bmn-keseluruhan/print', [LaporanController::class, 'printDataBmnKeseluruhan'])->name('data-bmn-keseluruhan.print');
             Route::get('/data-bmn-keseluruhan/excel', [LaporanController::class, 'downloadDataBmnKeseluruhanExcel'])->name('data-bmn-keseluruhan.excel');
+            Route::get('/laporan-transaksi-masuk', [LaporanController::class, 'laporanTransaksiMasuk'])->name('laporan-transaksi-masuk');
             Route::get('/laporan-transaksi-keluar', [AdminAsettetapController::class, 'laporanTransaksiKeluar'])->name('laporan-transaksi-keluar');
 
             // 📥 DOWNLOAD ROUTES (LENGKAP)

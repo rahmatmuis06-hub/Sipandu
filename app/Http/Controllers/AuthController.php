@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\AssetTetap;
 use App\Models\Persediaan;
+use App\Services\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -88,25 +89,76 @@ class AuthController extends Controller
             'password.required' => 'Password wajib diisi.',
         ]);
 
-        $throttleKey = Str::lower($request->input('username')) . '|' . $request->ip();
+        $usernameInput = (string) $request->input('username');
+        $throttleKey = Str::lower($usernameInput) . '|' . $request->ip();
 
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             $seconds = RateLimiter::availableIn($throttleKey);
+            ActivityLogger::record(
+                'login_failed',
+                'auth',
+                "Percobaan login dibatasi sementara untuk username: {$usernameInput}",
+                [
+                    'user_name' => $usernameInput,
+                    'user_username' => $usernameInput,
+                    'subject_label' => $usernameInput,
+                    'changes' => [
+                        'meta' => [
+                            'alasan' => 'Terlalu banyak percobaan gagal',
+                            'tunggu_detik' => $seconds,
+                        ],
+                    ],
+                ]
+            );
+
             return back()
                 ->withInput($request->only('username'))
                 ->withErrors(['username' => "Terlalu banyak percobaan. Coba lagi dalam {$seconds} detik."]);
         }
 
-        $user = User::where('username', $request->input('username'))->first();
+        $user = User::where('username', $usernameInput)->first();
 
         if (!$user || !Hash::check($request->input('password'), $user->password)) {
             RateLimiter::hit($throttleKey, 60);
+            ActivityLogger::record(
+                'login_failed',
+                'auth',
+                "Login gagal untuk username: {$usernameInput} (kredensial salah)",
+                [
+                    'user' => $user,
+                    'user_name' => $user?->name ?? $usernameInput,
+                    'user_username' => $usernameInput,
+                    'subject' => $user,
+                    'subject_label' => $usernameInput,
+                    'changes' => [
+                        'meta' => [
+                            'alasan' => 'Username atau password salah',
+                        ],
+                    ],
+                ]
+            );
+
             return back()
                 ->withInput($request->only('username'))
                 ->withErrors(['username' => 'Username atau password salah.']);
         }
 
         if (!$user->is_active) {
+            ActivityLogger::record(
+                'login_failed',
+                'auth',
+                "Percobaan login ditolak: akun {$user->username} nonaktif",
+                [
+                    'user' => $user,
+                    'subject' => $user,
+                    'changes' => [
+                        'meta' => [
+                            'alasan' => 'Akun tidak aktif',
+                        ],
+                    ],
+                ]
+            );
+
             return back()
                 ->withInput($request->only('username'))
                 ->withErrors(['username' => 'Akun tidak aktif. Hubungi admin.']);
@@ -116,6 +168,16 @@ class AuthController extends Controller
         Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 
+        ActivityLogger::record(
+            'login',
+            'auth',
+            "Login ke sistem sebagai {$user->name}",
+            [
+                'user' => $user,
+                'subject' => $user,
+            ]
+        );
+
         return $this->redirectByRole($user);
     }
 
@@ -124,9 +186,23 @@ class AuthController extends Controller
     // ────────────────────────────────────────────────────────────────────
     public function logout(Request $request): RedirectResponse
     {
+        $currentUser = Auth::user();
+
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+
+        if ($currentUser) {
+            ActivityLogger::record(
+                'logout',
+                'auth',
+                "Logout dari sistem ({$currentUser->name})",
+                [
+                    'user' => $currentUser,
+                    'subject' => $currentUser,
+                ]
+            );
+        }
 
         return redirect()->away(route('login', [], false))
             ->with('success', 'Anda telah logout.');

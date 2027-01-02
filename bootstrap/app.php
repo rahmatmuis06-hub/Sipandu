@@ -31,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $middleware->appendToGroup('web', \App\Http\Middleware\PreventDuplicateSubmission::class);
+        $middleware->appendToGroup('web', \App\Http\Middleware\LogExportActivity::class);
 
         $middleware->alias([
             'role' => \App\Http\Middleware\CheckRole::class,

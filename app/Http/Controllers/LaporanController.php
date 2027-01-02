@@ -20,6 +20,7 @@ use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\DataBmnKeseluruhanExport;
 use App\Exports\LaporanDataAsetTetapExport;
 use App\Exports\LaporanExport;
+use App\Exports\LaporanTransaksiMasukAsetExport;
 use Illuminate\Support\Facades\DB;
 
 class LaporanController extends Controller
@@ -227,34 +228,92 @@ class LaporanController extends Controller
     }
 
     /**
+     * Halaman Web Laporan Transaksi Masuk Aset Tetap
+     */
+    public function laporanTransaksiMasuk(Request $request)
+    {
+        $report = $this->buildTransaksiMasukReportData($request);
+        $baseQuery = $report['query'];
+
+        $stats = [
+            'total_transaksi' => (clone $baseQuery)->count(),
+            'total_unit' => (int) (clone $baseQuery)->sum('jumlah'),
+            'total_nilai' => (float) (clone $baseQuery)->sum('nilai_perolehan'),
+            'kondisi_baik' => (clone $baseQuery)->where('kondisi', 'baik')->count(),
+            'kondisi_rusak' => (clone $baseQuery)->whereIn('kondisi', ['rusak_ringan', 'rusak_berat'])->count(),
+        ];
+
+        $laporanTransaksiMasuk = $baseQuery->paginate(15)->withQueryString();
+
+        $kategoriOptions = TransaksiMasukAssetTetap::query()
+            ->whereNotNull('kategori')
+            ->where('kategori', '!=', '')
+            ->distinct()
+            ->orderBy('kategori')
+            ->pluck('kategori');
+
+        $kondisiOptions = [
+            'baik' => 'Baik',
+            'rusak_ringan' => 'Rusak Ringan',
+            'rusak_berat' => 'Rusak Berat',
+        ];
+
+        $filters = $report['filters'];
+        $periodeLabel = $report['periode_label'];
+        $dasarTanggalLabel = $report['dasar_tanggal_label'];
+        $hasFilters = collect($filters)
+            ->except('dasar_tanggal')
+            ->contains(fn ($val) => $val !== '');
+
+        return view('adminasettetap.laporan_transaksimasuk', compact(
+            'laporanTransaksiMasuk',
+            'stats',
+            'kategoriOptions',
+            'kondisiOptions',
+            'filters',
+            'periodeLabel',
+            'dasarTanggalLabel',
+            'hasFilters'
+        ));
+    }
+
+    /**
      * 📥 DOWNLOAD LAPORAN TRANSAKSI MASUK (Excel & PDF)
      */
     public function downloadTransaksiMasuk(Request $request)
     {
-        $startDate = $request->start_date ? Carbon::parse($request->start_date) : Carbon::now()->startOfMonth();
-        $endDate = $request->end_date ? Carbon::parse($request->end_date) : Carbon::now()->endOfMonth();
+        $report = $this->buildTransaksiMasukReportData($request);
+        $transaksi = (clone $report['query'])->get();
+        $total = $transaksi->count();
+        $totalUnit = (int) $transaksi->sum(fn ($item) => (int) ($item->jumlah ?? 1));
+        $totalNilai = (float) $transaksi->sum(
+            fn ($item) => (float) ($item->getRawOriginal('nilai_perolehan') ?? $item->nilai_perolehan ?? 0)
+        );
+
+        $format = strtolower((string) $request->input('format', 'pdf'));
+
+        if ($format === 'excel') {
+            return Excel::download(
+                new LaporanTransaksiMasukAsetExport($transaksi),
+                'Laporan_Transaksi_Masuk_Aset_Tetap_' . now()->format('Y-m-d') . '.xlsx'
+            );
+        }
 
         $data = [
             'title' => 'Laporan Transaksi Masuk Aset Tetap',
-            'periode' => "{$startDate->format('d/m/Y')} s/d {$endDate->format('d/m/Y')}",
-            'transaksi' => TransaksiMasukAssetTetap::with('asetTetap')
-                ->whereBetween('tanggal_perolehan', [$startDate, $endDate])
-                ->orderBy('tanggal_perolehan', 'desc')
-                ->get(),
-            'total' => TransaksiMasukAssetTetap::whereBetween('tanggal_perolehan', [$startDate, $endDate])->count(),
-            'total_nilai' => TransaksiMasukAssetTetap::whereBetween('tanggal_perolehan', [$startDate, $endDate])
-                ->sum('nilai_perolehan'),
-            'generated_at' => now()
+            'periode' => $report['periode_label'],
+            'dasar_tanggal_label' => $report['dasar_tanggal_label'],
+            'transaksi' => $transaksi,
+            'total' => $total,
+            'total_unit' => $totalUnit,
+            'total_nilai' => $totalNilai,
+            'generated_at' => now(),
         ];
 
-        $format = $request->format ?? 'pdf';
+        $pdf = Pdf::loadView('adminasettetap.laporan.exports.transaksi-masuk', $data)
+            ->setPaper('a4', 'landscape');
 
-        if ($format === 'excel') {
-            return Excel::download(new LaporanExport($data), 'laporan-transaksi-masuk-' . now()->format('Y-m-d') . '.xlsx');
-        }
-
-        $pdf = Pdf::loadView('adminasettetap.laporan.exports.transaksi-masuk', $data);
-        return $pdf->download('Laporan-Transaksi-Masuk-' . now()->format('Y-m-d') . '.pdf');
+        return $pdf->download('Laporan_Transaksi_Masuk_Aset_Tetap_' . now()->format('Y-m-d') . '.pdf');
     }
 
     /**
@@ -1080,6 +1139,116 @@ class LaporanController extends Controller
             'isTruncated'     => false,
             'pdfLimit'        => null,
         ]);
+    }
+
+    private function buildTransaksiMasukReportData(Request $request): array
+    {
+        $search = trim((string) $request->input('search', ''));
+        $kategori = trim((string) $request->input('kategori', ''));
+        $kondisi = trim((string) $request->input('kondisi', ''));
+        $dasarTanggal = $request->input('dasar_tanggal') === 'tanggal_perolehan'
+            ? 'tanggal_perolehan'
+            : 'tanggal_input';
+
+        $mulaiRaw = trim((string) ($request->input('tanggal_mulai') ?: $request->input('start_date', '')));
+        $selesaiRaw = trim((string) ($request->input('tanggal_selesai') ?: $request->input('end_date', '')));
+
+        $startDate = null;
+        $endDate = null;
+
+        if ($mulaiRaw !== '') {
+            try {
+                $startDate = Carbon::parse($mulaiRaw)->startOfDay();
+            } catch (\Throwable) {
+                $mulaiRaw = '';
+            }
+        }
+
+        if ($selesaiRaw !== '') {
+            try {
+                $endDate = Carbon::parse($selesaiRaw)->endOfDay();
+            } catch (\Throwable) {
+                $selesaiRaw = '';
+            }
+        }
+
+        $query = TransaksiMasukAssetTetap::with('asetTetap');
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('kode_barang', 'like', "%{$search}%")
+                    ->orWhere('nup', 'like', "%{$search}%")
+                    ->orWhere('nama_barang', 'like', "%{$search}%")
+                    ->orWhere('merek', 'like', "%{$search}%")
+                    ->orWhere('kategori', 'like', "%{$search}%")
+                    ->orWhere('lokasi', 'like', "%{$search}%");
+            });
+        }
+
+        if ($kategori !== '') {
+            $query->where('kategori', $kategori);
+        }
+
+        if ($kondisi !== '') {
+            $query->where('kondisi', $kondisi);
+        }
+
+        if ($startDate !== null) {
+            $startStr = $startDate->toDateString();
+            if ($dasarTanggal === 'tanggal_perolehan') {
+                $query->whereDate('tanggal_perolehan', '>=', $startStr);
+            } else {
+                $query->where(function ($q) use ($startStr) {
+                    $q->whereDate('tanggal_input', '>=', $startStr)
+                        ->orWhere(function ($q2) use ($startStr) {
+                            $q2->whereNull('tanggal_input')
+                                ->whereDate('created_at', '>=', $startStr);
+                        });
+                });
+            }
+        }
+
+        if ($endDate !== null) {
+            $endStr = $endDate->toDateString();
+            if ($dasarTanggal === 'tanggal_perolehan') {
+                $query->whereDate('tanggal_perolehan', '<=', $endStr);
+            } else {
+                $query->where(function ($q) use ($endStr) {
+                    $q->whereDate('tanggal_input', '<=', $endStr)
+                        ->orWhere(function ($q2) use ($endStr) {
+                            $q2->whereNull('tanggal_input')
+                                ->whereDate('created_at', '<=', $endStr);
+                        });
+                });
+            }
+        }
+
+        $query->orderByRaw('COALESCE(tanggal_input, created_at) DESC')
+            ->orderByDesc('id');
+
+        if ($startDate !== null && $endDate !== null) {
+            $periodeLabel = $startDate->format('d/m/Y') . ' s.d. ' . $endDate->format('d/m/Y');
+        } elseif ($startDate !== null) {
+            $periodeLabel = 'Mulai ' . $startDate->format('d/m/Y');
+        } elseif ($endDate !== null) {
+            $periodeLabel = 'Sampai ' . $endDate->format('d/m/Y');
+        } else {
+            $periodeLabel = 'Semua Periode';
+        }
+
+        return [
+            'query' => $query,
+            'periode_label' => $periodeLabel,
+            'dasar_tanggal_label' => $dasarTanggal === 'tanggal_perolehan' ? 'Tanggal Perolehan' : 'Tanggal Input',
+            'filters' => [
+                'search' => $search,
+                'kategori' => $kategori,
+                'kondisi' => $kondisi,
+                'dasar_tanggal' => $dasarTanggal,
+                'tanggal_mulai' => $mulaiRaw,
+                'tanggal_selesai' => $selesaiRaw,
+            ],
+        ];
     }
 
     private function prepareTransaksiKeluarData($request) { return []; }

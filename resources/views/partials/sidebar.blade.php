@@ -33,6 +33,12 @@
                     'icon' => 'fas fa-database',
                     'route' => 'superadmin.kelola-data*',
                 ],
+                [
+                    'href' => route('superadmin.log-aktivitas'),
+                    'label' => 'Log Aktivitas',
+                    'icon' => 'fas fa-history',
+                    'route' => 'superadmin.log-aktivitas*',
+                ],
             ],
         ],
         'pegawai' => [
@@ -210,6 +216,11 @@
                             'href' => route('adminasettetap.data-bmn-keseluruhan'),
                             'label' => 'Unduh Data BMN Keseluruhan',
                             'route' => 'adminasettetap.data-bmn-keseluruhan',
+                        ],
+                        [
+                            'href' => route('adminasettetap.laporan-transaksi-masuk'),
+                            'label' => 'Laporan Transaksi Masuk',
+                            'route' => 'adminasettetap.laporan-transaksi-masuk',
                         ],
                         [
                             'href' => route('adminasettetap.laporan-transaksi-keluar'),

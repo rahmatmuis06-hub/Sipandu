@@ -160,6 +160,9 @@
       <a href="{{ route('superadmin.unit_kerja.index') }}" class="btn-kelola" style="background: #475569;">
         <i class="fas fa-building"></i> Kelola Unit Kerja
       </a>
+      <a href="{{ route('superadmin.log-aktivitas') }}" class="btn-kelola" style="background: #1e293b;">
+        <i class="fas fa-history"></i> Lihat Log Aktivitas Sistem
+      </a>
     </div>
 
     <div style="margin-top: 24px; padding-top: 20px; border-top: 1px dashed var(--border); display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;">

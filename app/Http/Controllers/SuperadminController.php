@@ -8,6 +8,7 @@ use App\Models\Persediaan;
 use App\Models\PermintaanPersediaan;
 use App\Models\BarangLainnya;
 use App\Models\PeminjamanBarangLainnya;
+use App\Services\ActivityLogger;
 use App\Services\CancelledArchiveService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -203,6 +204,23 @@ class SuperadminController extends Controller
 
         \App\Services\PersediaanBatchService::setFifoEnabled($newState);
 
+        ActivityLogger::record(
+            'updated',
+            'sistem',
+            'Mengubah pengaturan metode FIFO Persediaan menjadi ' . ($newState ? 'AKTIF' : 'NONAKTIF'),
+            [
+                'subject_label' => 'Metode FIFO Persediaan',
+                'changes' => [
+                    'diff' => [
+                        'fifo_persediaan' => [
+                            'old' => $current ? 'Aktif' : 'Nonaktif',
+                            'new' => $newState ? 'Aktif' : 'Nonaktif',
+                        ],
+                    ],
+                ],
+            ]
+        );
+
         $statusLabel = $newState
             ? 'DIHIDUPKAN (Aktif). Perhitungan stok & tampilan keluar persediaan kini menggunakan metode FIFO.'
             : 'DINONAKTIFKAN (Disembunyikan). Tampilan & perhitungan kembali ke mode standar (tanpa FIFO), namun daftar riwayat harga tetap tersimpan.';
@@ -252,6 +270,23 @@ class SuperadminController extends Controller
 
         if ($kategori === 'full') {
             $filename = "sipandu_backup_database_penuh_{$timestamp}.sql";
+            $request->attributes->set('activity_export_logged', true);
+            ActivityLogger::record(
+                'backup',
+                'sistem',
+                "Mengunduh backup database penuh ({$filename})",
+                [
+                    'subject_label' => $filename,
+                    'changes' => [
+                        'meta' => [
+                            'kategori' => 'full',
+                            'format' => 'sql',
+                            'file' => $filename,
+                        ],
+                    ],
+                ]
+            );
+
             return $this->streamSqlDump([], $filename);
         }
 
@@ -269,6 +304,23 @@ class SuperadminController extends Controller
                 }
             }
             $filename = "sipandu_backup_{$kategori}_{$timestamp}.json";
+            $request->attributes->set('activity_export_logged', true);
+            ActivityLogger::record(
+                'backup',
+                'sistem',
+                "Mengunduh backup data {$kategori} format JSON ({$filename})",
+                [
+                    'subject_label' => $filename,
+                    'changes' => [
+                        'meta' => [
+                            'kategori' => $kategori,
+                            'format' => 'json',
+                            'file' => $filename,
+                        ],
+                    ],
+                ]
+            );
+
             return response()->streamDownload(function () use ($data) {
                 echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             }, $filename, [
@@ -278,6 +330,23 @@ class SuperadminController extends Controller
         }
 
         $filename = "sipandu_backup_{$kategori}_{$timestamp}.sql";
+        $request->attributes->set('activity_export_logged', true);
+        ActivityLogger::record(
+            'backup',
+            'sistem',
+            "Mengunduh backup data {$kategori} format SQL ({$filename})",
+            [
+                'subject_label' => $filename,
+                'changes' => [
+                    'meta' => [
+                        'kategori' => $kategori,
+                        'format' => 'sql',
+                        'file' => $filename,
+                    ],
+                ],
+            ]
+        );
+
         return $this->streamSqlDump($tables, $filename);
     }
 
@@ -391,6 +460,22 @@ class SuperadminController extends Controller
             DB::statement('SET FOREIGN_KEY_CHECKS = 1;');
 
             Log::warning("Pembersihan Data Berhasil dieksekusi oleh Operator: " . Auth::user()->name . " (" . Auth::user()->username . ") pada kategori: {$kategori}");
+
+            ActivityLogger::record(
+                'purged',
+                'sistem',
+                "Pembersihan data inventaris kategori {$kategori}",
+                [
+                    'subject_label' => "Kategori: {$kategori}",
+                    'changes' => [
+                        'meta' => [
+                            'kategori' => $kategori,
+                            'hapus_relasi' => $includeRelations ? 'Ya' : 'Tidak',
+                            'ringkasan' => implode(' | ', $summary),
+                        ],
+                    ],
+                ]
+            );
 
             return back()->with('success', 'Berhasil! ' . implode(' dan ', $summary) . ' telah berhasil dihapus / dikosongkan.');
 

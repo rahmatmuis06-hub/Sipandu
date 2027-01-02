@@ -20,6 +20,7 @@ class MobileResponsiveViewsTest extends TestCase
             ['adminpersediaan', 'adminpersediaan.data-persediaan'],
             ['adminasettetap', 'adminasettetap.dashboard'],
             ['adminasettetap', 'adminasettetap.data-aset-tetap'],
+            ['adminasettetap', 'adminasettetap.laporan-transaksi-masuk'],
             ['adminsarpras', 'adminsarpras.dashboard'],
             ['adminsarpras', 'adminsarpras.daftar-peminjaman'],
             ['kasubag', 'kasubag.dashboard'],
@@ -28,6 +29,7 @@ class MobileResponsiveViewsTest extends TestCase
             ['kepalabpmp', 'kepalabpmp.laporan'],
             ['superadmin', 'superadmin.dashboard'],
             ['superadmin', 'superadmin.manajemen-user'],
+            ['superadmin', 'superadmin.log-aktivitas'],
         ];
 
         $users = [];
