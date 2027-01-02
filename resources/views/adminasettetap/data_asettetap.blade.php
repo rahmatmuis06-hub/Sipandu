@@ -1264,10 +1264,10 @@
                        style="padding:8px 14px; border-radius:8px; background:#ECFDF5; color:#047857; border:1px solid #6EE7B7; font-size:12px; font-weight:700; text-decoration:none;">
                         Excel Semua BMN
                     </a>
-                    <a href="{{ route('adminasettetap.data-bmn-keseluruhan.pdf', request()->only(['search', 'kondisi', 'jenis'])) }}"
+                    <a href="{{ route('adminasettetap.data-bmn-keseluruhan.print', request()->only(['search', 'kondisi', 'jenis'])) }}"
                        target="_blank"
                        style="padding:8px 14px; border-radius:8px; background:#FFF7ED; color:#C2410C; border:1px solid #FDBA74; font-size:12px; font-weight:700; text-decoration:none;">
-                        PDF Semua BMN
+                        Cetak / Simpan PDF
                     </a>
                     <a href="{{ route('adminasettetap.data-bmn-keseluruhan', request()->only(['search', 'kondisi', 'jenis'])) }}"
                        style="padding:8px 14px; border-radius:8px; background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE; font-size:12px; font-weight:700; text-decoration:none;">

@@ -299,6 +299,9 @@ class LaporanDataAsetTetapDownloadTest extends TestCase
         $web = $this->actingAs($adminAset)->get(route('adminasettetap.data-bmn-keseluruhan'));
         $web->assertOk();
         $web->assertSee('Unduh Data BMN Keseluruhan');
+        $web->assertSee(route('adminasettetap.data-bmn-keseluruhan.print'), false);
+        $web->assertSee(route('adminasettetap.data-bmn-keseluruhan.excel'), false);
+        $web->assertDontSee('Unduh PDF Keseluruhan');
         $web->assertDontSee('Ringkasan Rekap Per Bulan');
         $web->assertSee('Lemari Arsip 2015');
         $web->assertSee('Mobil Dinas 2020');
@@ -306,6 +309,11 @@ class LaporanDataAsetTetapDownloadTest extends TestCase
         $web->assertSee('3 Item');
         $web->assertSee('4 total unit');
         $web->assertSee('Rp 324.500.000');
+
+        $dataPageLinks = $this->actingAs($adminAset)->get(route('adminasettetap.data-aset-tetap'));
+        $dataPageLinks->assertOk();
+        $dataPageLinks->assertSee(route('adminasettetap.data-bmn-keseluruhan.print'), false);
+        $dataPageLinks->assertSee(route('adminasettetap.data-bmn-keseluruhan.excel'), false);
 
         $this->actingAs($kasubag)->get(route('adminasettetap.data-bmn-keseluruhan'))->assertOk();
         $this->actingAs($superadmin)->get(route('adminasettetap.data-bmn-keseluruhan'))->assertOk();
@@ -330,11 +338,8 @@ class LaporanDataAsetTetapDownloadTest extends TestCase
         $this->assertSame('"Rp "#,##0', $sheet->getCell('M2')->getStyle()->getNumberFormat()->getFormatCode());
         $this->assertStringStartsWith('Rp ', $sheet->getCell('M2')->getFormattedValue());
 
-        // PDF & mode Cetak/Print keseluruhan
-        $pdfRes = $this->actingAs($adminAset)->get(route('adminasettetap.data-bmn-keseluruhan.pdf'));
-        $pdfRes->assertOk();
-        $pdfRes->assertHeader('content-type', 'application/pdf');
-        $this->assertStringContainsString('Data_BMN_Keseluruhan_', (string) $pdfRes->headers->get('content-disposition'));
+        // Route unduh PDF server dihapus agar tidak membebani server; mode Cetak/Print tersedia
+        $this->actingAs($adminAset)->get('/adminasettetap/data-bmn-keseluruhan/pdf')->assertNotFound();
 
         $printRes = $this->actingAs($adminAset)->get(route('adminasettetap.data-bmn-keseluruhan.print'));
         $printRes->assertOk();

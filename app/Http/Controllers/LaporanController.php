@@ -1057,38 +1057,6 @@ class LaporanController extends Controller
     }
 
     /**
-     * Download Data BMN Keseluruhan dalam format PDF (tanpa rekap periode).
-     */
-    public function downloadDataBmnKeseluruhanPdf(Request $request)
-    {
-        ini_set('max_execution_time', 300);
-        ini_set('memory_limit', '512M');
-
-        $data = $this->buildDataBmnKeseluruhanQuery($request);
-        $pdfLimit = 2000;
-        $isTruncated = ($data['stats']['total_aset'] ?? 0) > $pdfLimit;
-
-        $assets = (clone $data['query'])
-            ->orderBy('kategori')
-            ->orderBy('kode_barang')
-            ->orderBy('nup')
-            ->orderBy('id')
-            ->limit($pdfLimit)
-            ->get();
-
-        $pdf = Pdf::loadView('adminasettetap.laporan.exports.data-bmn-keseluruhan', [
-            'assets'          => $assets,
-            'stats'           => $data['stats'],
-            'kategoriSummary' => $data['kategoriSummary'],
-            'isPrintMode'     => false,
-            'isTruncated'     => $isTruncated,
-            'pdfLimit'        => $pdfLimit,
-        ])->setPaper('a4', 'landscape');
-
-        return $pdf->download('Data_BMN_Keseluruhan_' . now()->format('Y-m-d') . '.pdf');
-    }
-
-    /**
      * Tampilan Cetak / Simpan PDF Lengkap Data BMN Keseluruhan (mendukung ribuan baris tanpa batas DomPDF).
      */
     public function printDataBmnKeseluruhan(Request $request)

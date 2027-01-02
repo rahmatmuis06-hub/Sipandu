@@ -416,7 +416,6 @@ Route::middleware('auth')->group(function () {
             Route::get('/laporan-data-aset-tetap/pdf', [LaporanController::class, 'downloadLaporanAsetTetapPdf'])->name('laporan-data-aset-tetap.pdf');
             Route::get('/laporan-data-aset-tetap/excel', [LaporanController::class, 'downloadLaporanAsetTetapExcel'])->name('laporan-data-aset-tetap.excel');
             Route::get('/data-bmn-keseluruhan', [LaporanController::class, 'dataBmnKeseluruhan'])->name('data-bmn-keseluruhan');
-            Route::get('/data-bmn-keseluruhan/pdf', [LaporanController::class, 'downloadDataBmnKeseluruhanPdf'])->name('data-bmn-keseluruhan.pdf');
             Route::get('/data-bmn-keseluruhan/print', [LaporanController::class, 'printDataBmnKeseluruhan'])->name('data-bmn-keseluruhan.print');
             Route::get('/data-bmn-keseluruhan/excel', [LaporanController::class, 'downloadDataBmnKeseluruhanExcel'])->name('data-bmn-keseluruhan.excel');
             Route::get('/laporan-transaksi-keluar', [AdminAsettetapController::class, 'laporanTransaksiKeluar'])->name('laporan-transaksi-keluar');

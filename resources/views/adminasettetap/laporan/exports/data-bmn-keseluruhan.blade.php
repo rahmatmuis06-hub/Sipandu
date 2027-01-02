@@ -256,12 +256,6 @@
         </tr>
     </table>
 
-    @if(!empty($isTruncated) && $isTruncated)
-    <div class="notice-box">
-        Catatan: Untuk menjaga performa cetak PDF langsung, daftar rinci dibatasi {{ number_format($pdfLimit ?? 2000, 0, ',', '.') }} item pertama dari total {{ number_format($stats['total_aset'] ?? 0, 0, ',', '.') }} item. Gunakan menu <strong>Cetak / Simpan PDF Lengkap</strong> atau <strong>Unduh Excel Keseluruhan</strong> untuk melihat seluruh baris.
-    </div>
-    @endif
-
     @if(!empty($kategoriSummary) && $kategoriSummary->isNotEmpty())
     <div class="section-heading">Rekapitulasi per Kategori</div>
     <table class="table-data">
